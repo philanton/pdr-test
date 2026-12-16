@@ -40,7 +40,7 @@ Example after an accepted answer: `{"answer_position":2,"correct_answer_position
 | Method and route | Request | Success |
 | --- | --- | --- |
 | `GET /topics` | Account session; active bank. | **200** `{"bank_version_id":uuid,"progress":Progress,"topics":[{"id":uuid,"title":string,"topic_number":int,"subtopic_number":int|null,"progress":Progress}]}`. Sort by published topic/subtopic order. |
-| `GET /topics/{topic_id}/questions` | Account session. Fetch on topic open and revalidate when the grid opens. | **200** `{"topic_id":uuid,"progress":Progress,"questions":[{"id":uuid,"position":int,"latest_result":LatestResult}]}`. Ordered manifest only, including unanswered questions. |
+| `GET /topics/{topic_id}/questions` | Account session. Fetch on topic open and revalidate when the grid opens. | **200** `{"topic_id":uuid,"progress":Progress,"questions":[{"id":uuid,"position":int,"latest_result":LatestResult}]}`. Ordered manifest only, including unanswered questions. On topic entry, open the first `unanswered` item in order, or the first item if all have a result. Fetch its detail separately; an empty manifest opens the empty-topic state. |
 | `GET /topics/{topic_id}/questions/{question_id}` | Account session; question must belong to requested topic. | **200** `{"question":Question,"latest_result":LatestResult}`. No previous choice or correct choice. |
 | `POST /practice/answers` | Account session and `{"id":uuid,"question_id":uuid,"answer_position":2,"unsure":false}`. | **201** new or **200** exact replay, `{"id":uuid,"feedback":Feedback,"latest_result":LatestResult,"topic_progress":Progress,"overall_progress":Progress}`. |
 
