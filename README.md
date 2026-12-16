@@ -1,8 +1,28 @@
-# pdr-test
-An open-source practice app for Ukraine’s driving theory exam. Test your knowledge of Ukrainian traffic rules.
+# PDR Test
 
-See the [product design](docs/product-design.md) for screen layouts and behavior, the [architecture](docs/architecture.md) for system and data decisions, and the [HTTP API](docs/http-api.md) for requests and responses.
+PDR Test is an open-source trainer for Ukraine’s driving theory exam. It started as a tool I built for my own exam preparation. The goal is to help learners test what they know and see what needs more practice. The learner interface is in Ukrainian, and the app focuses on questions rather than theory lessons.
 
-See the [Git and release workflow](docs/git-and-release-workflow.md) for contribution, staging, production promotion, and rollback procedures.
+## What you’ll be able to do
 
-See the [Go coding standards](docs/go-coding-standards.md) and [dependency catalog](docs/go-dependencies.md) before implementing Go code.
+- **Take a practice exam.** Start without an account. The exam has 20 questions, a 20-minute limit, and room for two mistakes. You can skip a question and come back to it. The third mistake ends the exam, and you can review wrong answers and answers you marked as unsure afterward.
+- **Practice by topic.** Sign in to choose a topic, work through questions at your own pace, and see progress based on your latest answer to each question. Both modes show the correct answer after you submit, and you can mark any answer as unsure.
+
+## Project status
+
+The v1 design, architecture, and HTTP contract are documented. The app is not live yet. The planned setup is a web frontend and a Go API served from the same origin, with PostgreSQL for exam and progress data and object storage for question images.
+
+## Documentation
+
+| Document | Start here if you want to know… |
+| --- | --- |
+| [Product design](docs/product-design.md) | What the learner sees and how each screen behaves. |
+| [Architecture](docs/architecture.md) | How accounts, exams, question-bank editions, and progress are modeled. |
+| [HTTP API](docs/http-api.md) | Which requests the frontend makes and what the server returns. |
+
+## Contributing
+
+Before changing Go code, read the [Go coding standards](docs/go-coding-standards.md) and [dependency catalog](docs/go-dependencies.md). See the [Git and release workflow](docs/git-and-release-workflow.md) for branches, staging checks, production promotion, and rollback. See [AGENTS.md](AGENTS.md) for repository instructions when working with coding agents.
+
+## License and question bank
+
+The code is [MIT-licensed](LICENSE). The official question bank and its illustrations are separate from that license. Redistribution permission is still pending, so official material is not included in this repository. Use synthetic questions and images for shared examples and tests.
