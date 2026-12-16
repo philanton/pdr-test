@@ -6,7 +6,7 @@
 
 | Shape | JSON fields |
 | --- | --- |
-| `Image` | `id`, `url` (same-origin URL), `alt` (Ukrainian text). |
+| `Image` | `id`, `url` (same-origin URL), `alt` (reviewed Ukrainian description, or `null` when unavailable in v1). |
 | `Question` | `id`, `position` (in topic), `prompt`, `options: [{position, text}]`, `images: Image[]`. No correctness metadata. |
 | `Feedback` | `answer_position`, `correct_answer_position`, `correct` (boolean), `unsure` (boolean), `submitted_at`. |
 | `ExamSlot` | `attempt_id`, `position` (in exam), `question: Question`, `feedback: Feedback|null`. Its ID is also the exam answer retry correlation key. |
