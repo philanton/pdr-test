@@ -16,7 +16,7 @@ Manual operator import is outside the public HTTP API. Validate topic/question/o
 
 ## Exam and practice behavior
 
-An exam starts with **20 distinct random questions** from the active bank, saved in order in the same transaction that creates the exam. No pre-generated tickets or persisted selection policy in v1; changes to the selection logic go through an ADR. The server derives the deadline from `started_at + 20 minutes`. Refresh and resume never replace the ticket or extend time. Pin duration per exam before changing the constant if existing exams must keep their original deadline.
+An exam starts with **20 distinct random questions** from the active bank, saved in order in the same transaction that creates the exam. No pre-generated tickets or persisted selection policy in v1; changes to the selection logic go through an ADR. The server derives the deadline from `started_at + 20 minutes`. Refresh and resume never replace the ticket or extend time. The current question and skip markers are browser-local UI state, not part of the server exam record. A browser with no local state opens an active exam at the first unanswered slot in ticket order, using the server's submitted answers. Pin duration per exam before changing the constant if existing exams must keep their original deadline.
 
 The learner can navigate and skip, optionally mark an answer unsure, and see the correct answer immediately after a successful submission. An exam answer locks on submission. Do not reveal solutions for unanswered questions. Unsure does not affect scoring.
 
@@ -106,7 +106,7 @@ The sweep updates the stored result; it does not enforce the timer. API requests
 
 1. **Question-bank import validation:** Confirm topic taxonomy, choice cardinality and metadata including asset descriptions against the prepared bank. Keep redistribution clearance separate. Cross-version matching is not needed for v1 or for a future edition picker.
 2. **Auth hardening and retention:** Confirm exact cookie and CSRF policy, allowed redirect destinations, challenge limits/retention, guest credential lifetime, and cleanup for expired sign-in sessions. Guest-history retention is deferred as described above. Confirm provider uniqueness and whether a separate product contact email is ever needed. No auto-merge or provider disconnect in v1.
-3. **History and resume beyond the mock:** The last result and its review have a UI baseline; a full exam/practice history screen and its filters have not. Confirm whether local skipped flags/current index need to follow a learner across devices; ticket, submitted answers and deadline already do. Confirm how to present earlier-bank progress and whether a separate practice-review surface is needed.
+3. **History and resume beyond the mock:** The last result and its review have a UI baseline; a full exam/practice history screen and its filters have not. Confirm how to present earlier-bank progress and whether a separate practice-review surface is needed.
 4. **HTTP and delivery:** Review proposed response shapes, large-topic paging thresholds, same-origin image delivery/alt-text source and production email transport. If an image description would give away a solution, ensure it supplies equivalent information without disclosing the answer.
 
 Use an ADR for material changes to accepted decisions (for example, replacing random question selection). No dependency, implementation, issue closure or release is implied by this draft.
