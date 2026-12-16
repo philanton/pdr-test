@@ -9,7 +9,7 @@
 | `Image` | `id`, `url` (same-origin URL), `alt` (reviewed Ukrainian description, or `null` when unavailable in v1). |
 | `Question` | `id`, `position` (in topic), `prompt`, `options: [{position, text}]`, `images: Image[]`. No correctness metadata. |
 | `Feedback` | `answer_position`, `correct_answer_position`, `correct` (boolean), `unsure` (boolean), `submitted_at`. |
-| `ExamSlot` | `attempt_id`, `position` (in exam), `question: Question`, `feedback: Feedback|null`. Its ID is also the exam answer retry correlation key. |
+| `ExamSlot` | `attempt_id`, `position` (in exam), `question: Question`, `feedback` (`Feedback` or `null`). Its ID is also the exam answer retry correlation key. |
 | `ExamSummary` | `id`, `state` (`active`, `passed`, `failed`, `abandoned`), `started_at`, `deadline_at`, `ended_at`, `server_time`, `total_questions`, `answered_count`, `correct_count`, `wrong_count`, `score` (null until terminal), `end_reason` (null while active; otherwise `complete`, `third_mistake`, `expired`, or `abandoned`). Server derives deadline and reason rather than exposing how they were persisted. |
 | `Exam` | All `ExamSummary` fields plus `slots: ExamSlot[]`. |
 | `Progress` | `correct`, `correct_unsure`, `wrong_unsure`, `wrong`, `unanswered`, `total` (all integer question counts). |
@@ -39,7 +39,7 @@ Example after an accepted answer: `{"answer_position":2,"correct_answer_position
 
 | Method and route | Request | Success |
 | --- | --- | --- |
-| `GET /topics` | Account session; active bank. | **200** `{"bank_version_id":uuid,"progress":Progress,"topics":[{"id":uuid,"title":string,"topic_number":int,"subtopic_number":int|null,"progress":Progress}]}`. Sort by published topic/subtopic order. |
+| `GET /topics` | Account session; active bank. | **200** `{"bank_version_id":uuid,"progress":Progress,"topics":[{"id":uuid,"title":string,"topic_number":int,"subtopic_number":int,"progress":Progress}]}`. `subtopic_number` may be `null`. Sort by published topic/subtopic order. |
 | `GET /topics/{topic_id}/questions` | Account session. Fetch on topic open and revalidate when the grid opens. | **200** `{"topic_id":uuid,"progress":Progress,"questions":[{"id":uuid,"position":int,"latest_result":LatestResult}]}`. Ordered manifest only, including unanswered questions. On topic entry, open the first `unanswered` item in order, or the first item if all have a result. Fetch its detail separately; an empty manifest opens the empty-topic state. |
 | `GET /topics/{topic_id}/questions/{question_id}` | Account session; question must belong to requested topic. | **200** `{"question":Question,"latest_result":LatestResult}`. No previous choice or correct choice. |
 | `POST /practice/answers` | Account session and `{"id":uuid,"question_id":uuid,"answer_position":2,"unsure":false}`. | **201** new or **200** exact replay, `{"id":uuid,"feedback":Feedback,"latest_result":LatestResult,"topic_progress":Progress,"overall_progress":Progress}`. |
