@@ -10,7 +10,8 @@
 | `Question` | `id`, `position` (in topic), `prompt`, `options: [{position, text}]`, `images: Image[]`. No correctness metadata. |
 | `Feedback` | `answer_position`, `correct_answer_position`, `correct` (boolean), `unsure` (boolean), `submitted_at`. |
 | `ExamSlot` | `attempt_id`, `position` (in exam), `question: Question`, `feedback: Feedback|null`. Its ID is also the exam answer retry correlation key. |
-| `Exam` | `id`, `state` (`active`, `passed`, `failed`, `abandoned`), `started_at`, `deadline_at`, `ended_at`, `server_time`, `total_questions`, `answered_count`, `correct_count`, `wrong_count`, `score` (null until terminal), `end_reason` (null while active; otherwise `complete`, `third_mistake`, `expired`, or `abandoned`), `slots: ExamSlot[]`. Server derives deadline and reason rather than exposing how they were persisted. |
+| `ExamSummary` | `id`, `state` (`active`, `passed`, `failed`, `abandoned`), `started_at`, `deadline_at`, `ended_at`, `server_time`, `total_questions`, `answered_count`, `correct_count`, `wrong_count`, `score` (null until terminal), `end_reason` (null while active; otherwise `complete`, `third_mistake`, `expired`, or `abandoned`). Server derives deadline and reason rather than exposing how they were persisted. |
+| `Exam` | All `ExamSummary` fields plus `slots: ExamSlot[]`. |
 | `Progress` | `correct`, `correct_unsure`, `wrong_unsure`, `wrong`, `unanswered`, `total` (all integer question counts). |
 | `LatestResult` | One of `correct`, `correct_unsure`, `wrong_unsure`, `wrong`, `unanswered`. This never contains an answer choice. |
 | `Identity` | `provider` (`email` or `google`), `display_email` (nullable). Never return provider subjects, credential material or token data. |
@@ -26,11 +27,11 @@ The browser sends no owner, result, question list or end time. Answers accept po
 | `GET /session` | No body. Does not create a guest session. | **200** `Session`. |
 | `POST /exams` | Empty body. | **201** new or **200** resumed, `Exam`. Set the opaque guest cookie only when a new guest session is needed. |
 | `GET /exams/{exam_id}` | No body. | **200** `Exam` with accepted feedback and effective terminal state, even if expiry persistence is deferred. |
-| `PUT /exams/{exam_id}/answers/{attempt_id}` | `{"answer_position":2,"unsure":true}` | **200** `{"feedback":Feedback,"exam":Exam}`. First submission and matching retries use the same shape. |
+| `PUT /exams/{exam_id}/answers/{attempt_id}` | `{"answer_position":2,"unsure":true}` | **200** `{"feedback":Feedback,"exam":ExamSummary}`. First submission and matching retries use the same shape, with no ticket included. |
 | `POST /exams/{exam_id}/abandon` | Empty body. | **200** `Exam` if abandoned, including a retry of that abandonment. |
 | `GET /exams/{exam_id}/review` | No body. Only terminal exams. | **200** `{"exam_id":uuid,"items":[{"position":int,"question":Question,"feedback":Feedback}]}`. Filter submitted wrong/unsure slots, deduplicate and preserve exam order. |
 
-Example after an accepted answer: `{"answer_position":2,"correct_answer_position":3,"correct":false,"unsure":true,"submitted_at":"2026-12-16T12:00:00Z"}`. The slot is now locked. Repeating the same request after a lost response returns saved feedback, even after the exam ends. Reusing that slot with a different choice/unsure flag, writing a fresh answer at or after deadline, abandoning a differently terminated exam or requesting review while active returns **409**. For a terminal answer conflict, attach current `exam: Exam` to the error for immediate transition to Result, or fetch it again if the request failed without an exam body. Missing/unowned exam or a slot outside that exam returns **404**.
+Example after an accepted answer: `{"answer_position":2,"correct_answer_position":3,"correct":false,"unsure":true,"submitted_at":"2026-12-16T12:00:00Z"}`. The slot is now locked. Merge the feedback into the slot identified by the request and update the displayed counters and outcome from the summary. Fetch the full `Exam` on refresh or resume. Repeating the same request after a lost response returns saved feedback, even after the exam ends. Reusing that slot with a different choice/unsure flag, writing a fresh answer at or after deadline, abandoning a differently terminated exam or requesting review while active returns **409**. For a terminal answer conflict, attach current `exam: ExamSummary` to the error for immediate transition to Result, or fetch it again if the request failed without an exam body. Missing/unowned exam or a slot outside that exam returns **404**.
 
 ## Topics and practice
 
