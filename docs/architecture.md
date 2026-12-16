@@ -1,6 +1,6 @@
 # Trainer architecture
 
-**Status: review draft for [issue #3](https://github.com/philanton/pdr-test/issues/3).** The [product design](product-design.md) captures the reviewed UI for [issue #4](https://github.com/philanton/pdr-test/issues/4). The database model and [HTTP contracts](http-api.md) below are proposed for review, not migrations or a release. Keep issue #3 open until the schema, API and auth flows are reviewed together.
+**V1 architecture.** This is the implementation baseline for [issue #3](https://github.com/philanton/pdr-test/issues/3). See the [product design](product-design.md) for the UI and the [HTTP API](http-api.md) for the wire contract.
 
 ## Scope and components
 
@@ -39,7 +39,7 @@ Use Google sign-in and passwordless email sign-in with a one-time code entered i
 
 For local development, use a mock email sender that prints the one-time code to the local process log so a developer can enter it in the normal sign-in form. Enable this only in an explicitly local configuration; never log real codes or expose them in HTTP responses in staging or production. The production email transport is deferred until implementation.
 
-Both methods use short-lived, browser-bound pending state, with single-use verification. Email codes are valid for 10 minutes after issuance; allow resend after 60 seconds. A successful resend invalidates the previous code for that flow. Apply the same timing to sign-in and identity linking. Email verification also limits code requests and incorrect guesses; Google verifies the callback state, nonce, PKCE and ID token. Do not retain pending state as login history after it is consumed or expires. PostgreSQL is the proposed deployed store so a different replica can complete a flow; local single-process development can use memory. Both flows distinguish ordinary sign-in from adding a method. For linking, store a link intent bound to the initiating authenticated account and session, and require that same live session when completing verification. Never turn a link callback into a sign-in to another account, silently merge by matching emails, or allow a revoked session to complete a link. Cancel or verification failure does not change the account.
+Both methods use short-lived, browser-bound pending state, with single-use verification. Email codes are valid for 10 minutes after issuance; allow resend after 60 seconds. A successful resend invalidates the previous code for that flow. Apply the same timing to sign-in and identity linking. Email verification also limits code requests and incorrect guesses; Google verifies the callback state, nonce, PKCE and ID token. Do not retain pending state as login history after it is consumed or expires. Use PostgreSQL for pending flows in deployed environments so a different replica can complete a flow. Local single-process development can use memory. Both flows distinguish ordinary sign-in from adding a method. For linking, store a link intent bound to the initiating authenticated account and session, and require that same live session when completing verification. Never turn a link callback into a sign-in to another account, silently merge by matching emails, or allow a revoked session to complete a link. Cancel or verification failure does not change the account.
 
 V1 Account is add-only. Allow at most one email-code identity and one Google identity per account; verify the new method before attaching it. V1 has no separate contact email. Use the provider’s stable subject for Google identity lookup, not Google’s email. For email sign-in, use the normalized verified address as the subject. Display the verified address associated with each provider where available; display email is not an ownership key. Example: a Google-first learner adds a different, unused verified address. Either verified method now opens the same account, exams and progress. If the identity already belongs to a different account, reject the link without modifying either account. An exact same-account repeat can return the already-linked state.
 
@@ -51,7 +51,7 @@ Use one `sessions` table. An anonymous session is created only when needed and i
 
 Current v1 import rule: only sign-in that creates a new account may claim all ended exams from the proven guest session in that browser. Signing in to an existing account does not import guest exams under the current rule; revisit only if explicitly approved. When importing, transfer ownership atomically with account creation and preserve ticket, answers and result. Never rely on a revoked guest cookie to authorize a later transfer. In v1, retain guest session records and their exam history; do not add a guest-history purge yet. This preserves the option to use suitable data for future statistics without committing to a specific reporting model. Retention does not extend the guest credential lifetime or allow an expired or revoked credential to access or import exams. Before adding statistics or a cleanup policy, decide which records or aggregates actually need to be retained and for how long; record a material change in an ADR. Account exams do not depend on historical sign-in session rows.
 
-## Proposed PostgreSQL model
+## PostgreSQL model
 
 The diagram shows ownership and catalog relations; the field list covers the candidate tables. It is **not** a migration or a final API commitment.
 
@@ -75,7 +75,7 @@ erDiagram
 
 Fields are required unless marked `?`. All times use `timestamptz`. Pending auth tables are shown in the field list, not the ownership diagram.
 
-| Table | Proposed fields | Rules |
+| Table | Fields | Rules |
 | --- | --- | --- |
 | `accounts` | `id uuid`, `created_at timestamptz` | PK. No account-level email used for identity lookup. |
 | `account_identities` | `id uuid`, `account_id uuid`, `provider text`, `subject text`, `display_email text?`, `created_at timestamptz` | Account FK; unique `(provider, subject)` and unique `(account_id, provider)`. For email-code use the verified subject for display; for Google, copy a verified email if present and refresh it on a successful Google verification, without changing the subject. |
@@ -96,7 +96,7 @@ For exam answers, populate the three answer fields on the existing slot exactly 
 
 ## UI data and transport
 
-See the [HTTP API draft](http-api.md) for named request and response shapes, errors, ownership checks and route examples. The exam response includes the ordered ticket, counters, accepted feedback and terminal result. The topic index needs aggregate counts; by contrast, the practice grid needs only ordered question IDs/positions and latest result states. Question detail for practice must not return a previous choice or solution. The authenticated Account view reads verified methods and links a new one only through explicit verification.
+See the [HTTP API](http-api.md) for named request and response shapes, errors, ownership checks and route examples. Start and resume return the ordered exam ticket, counters and accepted feedback. Answer writes return saved feedback and the current exam summary, including the terminal result when applicable. The topic index needs aggregate counts; by contrast, the practice grid needs only ordered question IDs/positions and latest result states. Question detail for practice must not return a previous choice or solution. The authenticated Account view reads verified methods and links a new one only through explicit verification.
 
 An exam reason for the UI does not require another persisted column. Explicit abandonment derives from `abandoned`; terminal mistakes and completion derive from submitted answers. For deadline, use the effective deadline as the end time when expiry wins, including when it is recognized lazily. Check deadline before accepting a new answer/abandon request. Preserve the priority of the third mistake over completion when both would be reached on the same accepted answer.
 
@@ -106,11 +106,11 @@ In v1, the Go service sweeps every 30 seconds. Use a partial index on `started_a
 
 The sweep updates the stored result; it does not enforce the timer. API requests check the effective deadline even if the sweep is delayed. A result read can finalize on demand, and starting another exam first finalizes the owner's overdue exam in the same transaction before inserting the new one. Finalization shares the same serialization as answer and abandon operations. A fresh answer is rejected at or after the deadline; a matching retry still returns its saved feedback. The sweep can move to a separate worker later without changing these rules; no broker is required in v1.
 
-## Open questions
+## Implementation follow-ups and deferred features
 
 1. **Import and publication follow-up:** The prepared bank was checked against this schema. Implement importer validation and test invalid inputs before activation. Redistribution clearance remains separate. Cross-version matching is not needed for v1 or for a future edition picker.
 2. **Auth hardening and retention:** Confirm remaining challenge limits/retention, guest credential lifetime, and cleanup for expired sign-in sessions. Guest-history retention is deferred as described above. No auto-merge or provider disconnect in v1.
 3. **Deferred history design:** Revisit older exam browsing, a practice timeline or separate practice review, and presentation of earlier-bank progress when designing a history feature; none is required in v1.
-4. **HTTP and delivery:** Review proposed response shapes. Production email transport is deferred; local development uses the mock sender described above. Full Ukrainian descriptions for question diagrams are also deferred from v1, so some image-based questions may not be independently answerable with a screen reader. Preserve useful, reviewed source descriptions when available; do not invent a description or disclose the solution.
+4. **HTTP and delivery:** Verify the response contract with handler and frontend integration tests. Production email transport is deferred; local development uses the mock sender described above. Full Ukrainian descriptions for question diagrams are also deferred from v1, so some image-based questions may not be independently answerable with a screen reader. Preserve useful, reviewed source descriptions when available; do not invent a description or disclose the solution.
 
-Use an ADR for material changes to accepted decisions (for example, replacing random question selection). No dependency, implementation, issue closure or release is implied by this draft.
+Use an ADR to record material changes to this baseline (for example, replacing random question selection), and update the affected documents together.
