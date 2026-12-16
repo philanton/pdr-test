@@ -1,6 +1,6 @@
 # Trainer architecture
 
-**Status: draft for [issue #3](https://github.com/philanton/pdr-test/issues/3).** This captures the current decisions and a proposed database and API. Next, validate the user journeys in Figma ([issue #4](https://github.com/philanton/pdr-test/issues/4)), then revise the model and finish the HTTP contracts. Keep issue #3 open until the database model, HTTP requests and responses, and authentication flows are documented and reviewed together.
+**Status: review draft for [issue #3](https://github.com/philanton/pdr-test/issues/3).** The [product design](product-design.md) captures the reviewed UI for [issue #4](https://github.com/philanton/pdr-test/issues/4). The database model and [HTTP contracts](http-api.md) below are proposed for review, not migrations or a release. Keep issue #3 open until the schema, API and auth flows are reviewed together.
 
 ## Scope and components
 
@@ -29,15 +29,17 @@ The learner can navigate and skip, optionally mark an answer unsure, and see the
 
 One active exam per guest session or account. Start resumes it; to start over, abandon it and then start again. There is no separate restart operation. At or after the deadline, never accept a fresh answer or relabel an expired exam as abandoned. Answer/abandon transitions serialize on the exam; saves of the last answer and its resulting terminal state are atomic. A matching retry of an already committed answer returns its feedback and current authoritative exam state, even after termination; a changed answer or unsure flag conflicts.
 
-**Open question: How do we update the exam data when exam becomes expired?** The rules above are fixed, but when and how the expiration is persisted is intentionally undecided.
+Learn by topic opens individual questions, without topic rounds, saved in-round completion, or reset actions. Each intentional answer saves an append-only history entry and returns immediate feedback. An exact retry does not add history. Exam review includes wrong **or** unsure submissions from that exam, including correct-but-unsure answers.
 
-Learn by topic opens individual questions, without topic rounds, saved in-round completion, or reset actions. Each intentional answer saves an append-only history entry and returns feedback. Retrying the same submission must not add history. Review includes wrong **or** unsure answers, including correct-but-unsure answers. How to surface topic history, progress, and repeat attempts belongs in Figma; do not assume a particular aggregation or resumption UI.
+For progress, choose the latest submitted answer across account-owned exams (including imported exams) and account-owned practice attempts, by exact question version. Use `submitted_at` with a stable ID tie-break for deterministic results; unanswered slots, drafts, skips and revisits do not count. If two writes to the same question must resolve in actual commit order rather than submission timestamp order, review ordering before implementation. Compute topic and overall counts as question counts in the active bank, not percentages averaged across topics. Keep the immutable catalog and per-account projection distinct. Initially fetch the latest states for an entire topic in one batched PostgreSQL lookup; add no shared cache or Redis for these per-account views in v1. The browser can keep the current topic’s status map in memory and revalidate on grid open; update after accepted submissions. Use a private, no-store response for per-account progress. The grid needs only IDs/positions and result categories, not option text or solutions.
 
 ## Authentication and ownership
 
-Use Google sign-in and passwordless email sign-in with a one-time code entered in the originating browser. Google issues an ID token for the backend to verify; PDR Test does not issue a JWT for either sign-in method. The app issues a random opaque token in a Secure, HttpOnly cookie, storing only the token digest in PostgreSQL. A browser can keep the cookie across tab closures; expiry, revocation, logout or clearing site data end access. Exact cookie lifetime, SameSite policy, CSRF controls and logout contract still need review.
+Use Google sign-in and passwordless email sign-in with a one-time code entered in the originating browser. Google issues an ID token for the backend to verify; PDR Test does not issue a JWT for either sign-in method. The app issues a random opaque token in a Secure, HttpOnly cookie, storing only the token digest in PostgreSQL. A browser can keep the cookie across tab closures; expiry, revocation, logout or clearing site data end access. Logout revokes the current account session, clears the app cookie, and returns the UI to guest Home; it does not revoke all devices, delete progress or unlink identities. Cookie lifetime, SameSite policy and exact CSRF controls remain under review.
 
-Both methods use short-lived, browser-bound pending state, with single-use verification. Email verification also limits code requests and incorrect guesses; Google verifies the callback state, nonce, PKCE and ID token. Do not retain pending state as login history after it is consumed or expires. PostgreSQL is the proposed deployed store so a different replica can complete a flow; local single-process development can use memory. Account linking is open: do not silently merge unlinked identities based on a matching email.
+Both methods use short-lived, browser-bound pending state, with single-use verification. Email verification also limits code requests and incorrect guesses; Google verifies the callback state, nonce, PKCE and ID token. Do not retain pending state as login history after it is consumed or expires. PostgreSQL is the proposed deployed store so a different replica can complete a flow; local single-process development can use memory. Both flows distinguish ordinary sign-in from adding a method. For linking, store a link intent bound to the initiating authenticated account and session, and require that same live session when completing verification. Never turn a link callback into a sign-in to another account, silently merge by matching emails, or allow a revoked session to complete a link. Cancel or verification failure does not change the account.
+
+V1 Account is add-only. The proposed model allows at most one email-code identity and one Google identity per account; verify the new method before attaching it. Use the provider’s stable subject for Google identity lookup, not Google’s email. For email sign-in, use the normalized verified address as the subject. Display the verified address associated with each provider where available; display email is not an ownership key. Example: a Google-first learner adds a different, unused verified address. Either verified method now opens the same account, exams and progress. If the identity already belongs to a different account, reject the link without modifying either account. An exact same-account repeat can return the already-linked state.
 
 Use one `sessions` table. An anonymous session is created only when needed and is proven by the cookie, not by a client-supplied ID. On authentication, issue a fresh account session and retire the old guest credential. Do not turn an existing guest credential into an account credential. A signed-in exam belongs to the account, so another signed-in device can resume it; an anonymous exam belongs to the guest session that created it.
 
@@ -71,11 +73,11 @@ Fields are required unless marked `?`. All times use `timestamptz`. Pending auth
 
 | Table | Proposed fields | Rules |
 | --- | --- | --- |
-| `accounts` | `id uuid`, `email text`, `created_at timestamptz` | PK; normalized verified email unique. |
-| `account_identities` | `id uuid`, `account_id uuid`, `provider text`, `subject text`, `created_at timestamptz` | Account FK; unique `(provider, subject)`. |
+| `accounts` | `id uuid`, `created_at timestamptz` | PK. No account-level email used for identity lookup. |
+| `account_identities` | `id uuid`, `account_id uuid`, `provider text`, `subject text`, `display_email text?`, `created_at timestamptz` | Account FK; unique `(provider, subject)` and proposed unique `(account_id, provider)`. For email-code use the verified subject for display; for Google, copy a verified email if present and refresh it on a successful Google verification, without changing the subject. |
 | `sessions` | `id uuid`, `account_id uuid?`, `token_digest bytea`, `created_at timestamptz`, `expires_at timestamptz`, `revoked_at timestamptz?` | Nullable account FK; unique digest; null account means guest. |
-| `email_code_challenges` | `id uuid`, `email text`, `code_digest bytea`, `browser_binding_digest bytea`, `failed_attempts integer`, `created_at timestamptz`, `expires_at timestamptz`, `used_at timestamptz?` | Keyed code digest, browser binding, expiry and atomic one-time use. |
-| `google_sign_in_flows` | `id uuid`, `state_digest bytea`, `browser_binding_digest bytea`, `nonce_digest bytea`, `pkce_verifier_ciphertext bytea`, `created_at timestamptz`, `expires_at timestamptz`, `used_at timestamptz?` | Unique state digest, browser binding, expiry and atomic one-time use. |
+| `email_code_challenges` | `id uuid`, `email text`, `code_digest bytea`, `browser_binding_digest bytea`, `failed_attempts integer`, `created_at timestamptz`, `expires_at timestamptz`, `used_at timestamptz?`, `intent text`, `link_session_id uuid?` | Keyed code digest, browser binding, expiry and atomic one-time use. Link intent requires the initiating account session; sign-in intent has no link session. |
+| `google_sign_in_flows` | `id uuid`, `state_digest bytea`, `browser_binding_digest bytea`, `nonce_digest bytea`, `pkce_verifier_ciphertext bytea`, `created_at timestamptz`, `expires_at timestamptz`, `used_at timestamptz?`, `intent text`, `link_session_id uuid?` | Unique state digest, browser binding, expiry and atomic one-time use. Link intent requires the initiating account session; sign-in intent has no link session. |
 | `question_bank_versions` | `id uuid`, `approved_on date`, `source_url text`, `imported_at timestamptz`, `is_active boolean` | Unique source date for this bank; at most one active version. |
 | `question_topics` | `id uuid`, `bank_version_id uuid`, `topic_number integer`, `subtopic_number integer?`, `title text` | Bank FK; unique version and topic/subtopic pair, including when subtopic is null. |
 | `questions` | `id uuid`, `topic_id uuid`, `position integer`, `prompt text` | Topic FK; unique position within topic. Derive bank through the topic. |
@@ -88,33 +90,18 @@ Fields are required unless marked `?`. All times use `timestamptz`. Pending auth
 
 For exam answers, populate the three answer fields on the existing slot exactly once. The slot ID identifies the target and a retry of its committed payload, so there is no separate `exam_items` or `submission_id` column. For practice, a fresh UUID identifies each intentional submission; the same UUID, owner and payload identify a retry. Filter to submitted rows for counts and review. Write transactions must enforce ownership, exam-slot consistency with the pinned bank, and one owner link per practice attempt.
 
-## HTTP surface to validate in Figma
+## UI data and transport
 
-These are working routes under `/api/v1`, not a finalized contract. Every private resource is checked against the current session principal. Requests cannot set authoritative owners, scores, questions or deadlines. Return question text, choices and allowed assets without correct answers until a submission is accepted.
+See the [HTTP API draft](http-api.md) for named request and response shapes, errors, ownership checks and route examples. The exam response includes the ordered ticket, counters, accepted feedback and terminal result. The topic index needs aggregate counts; by contrast, the practice grid needs only ordered question IDs/positions and latest result states. Question detail for practice must not return a previous choice or solution. The authenticated Account view reads verified methods and links a new one only through explicit verification.
 
-| Operation | Working request and response |
-| --- | --- |
-| `GET /session` | Current guest/account/signed-out state. |
-| `POST /exams` | No ticket or owner from the browser. Create a guest session if needed; return 201 for new exam or 200 for resumed exam, with ordered slots, deadline and server time. |
-| `GET /exams/{id}` | Owned exam state, progress, submitted feedback and result when ended. |
-| `PUT /exams/{id}/answers/{attempt_id}` | `{answer_position, unsure}`; return saved feedback and current exam state. Matching retries succeed; changed locked answers and fresh late/terminal answers conflict. |
-| `POST /exams/{id}/abandon` | Abandon an owned active exam and return its result. Start separately to get a new exam. |
-| `GET /topics`, `GET /topics/{id}/questions` | Signed-in topic navigation and questions without solutions. Exact pagination and detail shape depend on the screens. |
-| `POST /practice/answers` | `{id, question_id, answer_position, unsure}`; return saved feedback. Same ID with a changed payload conflicts. |
-| `GET /me/exams`, `GET /me/answers` | Owned history and review; filters and presentation depend on Figma. |
-| `POST /auth/email/code`, `POST /auth/email/verify` | Request a code and verify the pending challenge. Successful verification issues an account cookie. |
-| `GET /auth/google/start`, `GET /auth/google/callback` | Begin verified redirect flow and complete it with an account cookie. |
-| `POST /auth/logout` | Revoke the authenticated session and clear its cookie. |
+An exam reason for the UI does not require another persisted column. Explicit abandonment derives from `abandoned`; terminal mistakes and completion derive from submitted answers. For deadline, use the effective deadline as the end time when expiry wins, including when it is recognized lazily. Check deadline before accepting a new answer/abandon request. Preserve the priority of the third mistake over completion when both would be reached on the same accepted answer.
 
-Specify exact fields, status codes, validation hints, safe authentication errors, pagination, replay behavior, asset delivery, and error bodies after reviewing the flows. Failed submissions do not reveal the answer. Missing and inaccessible private resources should be indistinguishable.
+## Open questions
 
-## Next review: Figma
+1. **How do we update the exam data when exam becomes expired?** The deadline and scoring rules are fixed; when and how to persist expiry is not. Compare lazy finalization at read/write with an asynchronous reconciler, including races at deadline and active-owner uniqueness.
+2. **Question-bank version changes:** What constitutes the same question between editions, if anything? Until decided, progress is scoped to exact versions. Confirm topic taxonomy, choice cardinality and metadata including asset descriptions against the prepared bank. Keep redistribution clearance separate.
+3. **Auth hardening and retention:** Confirm session lifetime/idle rules, exact cookie and CSRF policy, allowed redirect destinations, challenge limits/retention, and cleanup for guest-owner rows versus sign-in sessions. Confirm provider uniqueness and whether a separate product contact email is ever needed. No auto-merge or provider disconnect in v1.
+4. **History and resume beyond the mock:** The last result and its review have a UI baseline; a full exam/practice history screen and its filters have not. Confirm whether local skipped flags/current index need to follow a learner across devices; ticket, submitted answers and deadline already do. Confirm how to present earlier-bank progress and whether a separate practice-review surface is needed.
+5. **HTTP and delivery:** Review proposed response shapes, large-topic paging thresholds, same-origin image delivery/alt-text source and production email transport. If an image description would give away a solution, ensure it supplies equivalent information without disclosing the answer.
 
-Start with low-fidelity flows, then use them to check what each screen reads and what each action writes:
-
-1. Guest landing → start/resume exam → navigate, skip, answer and mark unsure → automatic result or abandon → wrong/unsure review.
-2. Sign-in blocked during the exam → Google or email code after it ends → guest history displayed for a newly created account.
-3. Signed-in exam across devices, history and review.
-4. Learn by topic → answer and see feedback → intentionally answer again → see history/review.
-
-Revisit the database fields, indexes, full HTTP request/response examples and auth flows after Figma. Document significant accepted changes, including future question-selection logic, in ADRs. No implementation, migration, issue closure or release is implied by this draft.
+Use an ADR for material changes to accepted decisions (for example, replacing random question selection). No dependency, implementation, issue closure or release is implied by this draft.
