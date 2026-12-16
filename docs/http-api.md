@@ -49,12 +49,12 @@ Ordinary sign-in starts only if there is no active guest exam for the browser. V
 
 | Method and route | Request | Success |
 | --- | --- | --- |
-| `POST /auth/email/code` | `{"email":"learner@example.com"}` | **202** `{"challenge_id":uuid,"resend_after_seconds":int}`. Resend starts a new challenge and invalidates the previous one for that flow. Do not disclose whether the email already has an account. |
+| `POST /auth/email/code` | `{"email":"learner@example.com"}` | **202** `{"challenge_id":uuid,"resend_after_seconds":int}`. Codes expire after 10 minutes. `resend_after_seconds` starts at 60. A successful resend starts a new challenge and invalidates the previous one for that flow; tell the learner to use the newest code. Do not disclose whether the email already has an account. |
 | `POST /auth/email/verify` | `{"challenge_id":uuid,"code":"012345"}` (code is a string). | **200** `Session` with kind `account` and a fresh session cookie; retire the guest credential. Import eligible ended guest exams only on account creation. |
 | `GET /auth/google/start` | Browser navigation; no arbitrary return URL. | **303** to Google. Save browser-bound state/nonce/PKCE material. Active guest exam redirects to the blocked sign-in view. |
 | `GET /auth/google/callback` | Provider `code` and `state` or provider error for cancellation/failure. | **303** to an internal signed-in landing; issue a fresh cookie after successful verification. Otherwise redirect to a safe sign-in/blocked state. No provider tokens in the redirect. |
 | `GET /me/identities` | Account session. | **200** `{"identities":Identity[]}`. Unlinked methods are absent; the UI renders both rows. |
-| `POST /me/identities/email/code` | Account session plus `{"email":"other@example.com"}`. | **202** `{"challenge_id":uuid,"resend_after_seconds":int}`. Bind to the current authenticated session and link intent. |
+| `POST /me/identities/email/code` | Account session plus `{"email":"other@example.com"}`. | **202** `{"challenge_id":uuid,"resend_after_seconds":int}`. Bind to the current authenticated session and link intent. Use the same 10-minute expiry and 60-second resend cooldown as sign-in. |
 | `POST /me/identities/email/verify` | Account session plus `{"challenge_id":uuid,"code":"012345"}`. | **200** `{"identities":Identity[]}`. Add the verified email method without migrating data or treating it as a sign-in. |
 | `POST /me/identities/google/start` | Account session, empty body, CSRF-protected browser form navigation. | **303** to Google with link-specific state. |
 | `GET /auth/google/callback` (link intent) | Provider code/state; require the original account session and distinct link state. | **303** to Account with confirmation or a safe error. Leave both accounts unchanged on conflict. Never treat the same callback as ordinary sign-in. |
