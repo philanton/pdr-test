@@ -1,6 +1,6 @@
 # PDR Test HTTP API
 
-**Review draft.** All routes are relative to `/api/v1` on the app origin. This contract supports the [product design](product-design.md); it does not define a framework or email provider. Field names below are JSON snake_case. UUIDs are strings, positions are one-based, timestamps are UTC RFC 3339, and nullable keys are present as `null` unless noted. IDs are opaque to the browser. Private responses use `Cache-Control: private, no-store`.
+**V1 HTTP contract.** All routes are relative to `/api/v1` on the app origin. This contract supports the [product design](product-design.md); it does not define a framework or email provider. Field names below are JSON snake_case. UUIDs are strings, positions are one-based, timestamps are UTC RFC 3339, and nullable keys are present as `null` unless noted. IDs are opaque to the browser. Private responses use `Cache-Control: private, no-store`.
 
 ## Shared shapes
 
