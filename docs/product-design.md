@@ -1,6 +1,6 @@
 # PDR Test product design
 
-**Review draft · #4.** This is the UI baseline agreed in the clickable review. The [architecture](architecture.md) owns persistence and API semantics. The UI is in Ukrainian; example labels below set the hierarchy and tone. Demo accounts, fixed codes, seeded progress, and sample questions illustrate states only. Do not ship them as production behavior or publish official question-bank material while clearance is pending.
+**V1 UI baseline.** This specification captures the agreed clickable design for [issue #4](https://github.com/philanton/pdr-test/issues/4). The [architecture](architecture.md) owns persistence and API semantics. The UI is in Ukrainian; example labels below set the hierarchy and tone. Demo accounts, fixed codes, seeded progress, and sample questions illustrate states only. Do not ship them as production behavior or publish official question-bank material while clearance is pending.
 
 ## Visual baseline
 
@@ -74,4 +74,4 @@ Each question contributes exactly one state based on its **most recent submitted
 
 ## Review the implementation against this design
 
-At phone and desktop widths, check guest and signed-in Home/menu; long prompts and 0/1/2 images; timer/skip/resume/abandon; timeout with 18 versus 17 correct; wrong/unsure review; topic legend, practice revisiting and a 100+ question grid; both directions of identity linking, conflict/cancel, and logout. Use synthetic fixtures for shared screenshots and tests.
+At phone and desktop widths, check guest and signed-in Home/menu; long prompts and 0/1/2 images; timer/skip/resume/abandon; timeout with 18 versus 17 correct; wrong/unsure review; topic legend, practice revisiting and a 357-question grid; both directions of identity linking, conflict/cancel, and logout. Use synthetic fixtures for shared screenshots and tests.
