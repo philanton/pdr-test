@@ -1,3 +1,5 @@
+<img src="assets/logo.svg" alt="PDR Test logo" width="100">
+
 # PDR Test
 
 PDR Test is an open-source trainer for Ukraine’s driving theory exam. It started as a tool I built for my own exam preparation. The goal is to help learners test what they know and see what needs more practice. The learner interface is in Ukrainian, and the app focuses on questions rather than theory lessons.
