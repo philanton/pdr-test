@@ -31,6 +31,8 @@ The browser sends no owner, result, question list or end time. Answers accept po
 | `POST /exams/{exam_id}/abandon` | Empty body. | **200** `Exam` if abandoned, including a retry of that abandonment. |
 | `GET /exams/{exam_id}/review` | No body. Only terminal exams. | **200** `{"exam_id":uuid,"items":[{"position":int,"question":Question,"feedback":Feedback}]}`. Filter submitted wrong/unsure slots, deduplicate and preserve exam order. |
 
+When the client countdown reaches zero, stop sending new answers and fetch `GET /exams/{exam_id}` to obtain the authoritative result. Retry that read after reconnect if needed; no manual final-submit request is required. The countdown is an estimate: if the server still reports `active`, realign it using `server_time` and `deadline_at` rather than inventing a terminal result.
+
 Example after an accepted answer: `{"answer_position":2,"correct_answer_position":3,"correct":false,"unsure":true,"submitted_at":"2026-12-16T12:00:00Z"}`. The slot is now locked. Merge the feedback into the slot identified by the request and update the displayed counters and outcome from the summary. Fetch the full `Exam` on refresh or resume. Repeating the same request after a lost response returns saved feedback, even after the exam ends. Reusing that slot with a different choice/unsure flag, writing a fresh answer at or after deadline, abandoning a differently terminated exam or requesting review while active returns **409**. For a terminal answer conflict, attach current `exam: ExamSummary` to the error for immediate transition to Result, or fetch it again if the request failed without an exam body. Missing/unowned exam or a slot outside that exam returns **404**.
 
 ## Topics and practice
