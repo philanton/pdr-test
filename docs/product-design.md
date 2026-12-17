@@ -72,6 +72,11 @@ Each question contributes exactly one state based on its **most recent submitted
 - «Вийти» returns to guest Home, removes signed-in navigation and clears private UI state. It does not delete history or disconnect either method. Signing in again with either verified method reaches the same account.
 - V1 shows the most recently available exam result and its review. Do not add an all-exams history destination or a practice timeline. The data remains available for a later feature.
 
+## Possible post-v1 improvements
+
+- **Dark theme:** Offer a dark variant of the blue-and-yellow palette. Keep text, focus indicators, and answer and progress states readable in both themes.
+- **English language option:** Keep Ukrainian as the default and offer English for the interface. Decide separately whether to translate the question bank. The trainer should make clear that the exam covers Ukrainian driving rules.
+
 ## Review the implementation against this design
 
 At phone and desktop widths, check guest and signed-in Home/menu; long prompts and 0/1/2 images; timer/skip/resume/abandon; timeout with 18 versus 17 correct; wrong/unsure review; topic legend, practice revisiting and a 357-question grid; both directions of identity linking, conflict/cancel, and logout. Use synthetic fixtures for shared screenshots and tests.
