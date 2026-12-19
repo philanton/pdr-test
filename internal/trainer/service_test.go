@@ -61,5 +61,5 @@ func (m *memoryStore) Now(ctx context.Context) (time.Time, error) {
 
 func service() trainer.Service {
 	seq := 0
-	return trainer.Service{NewID: func() string { seq++; return fmt.Sprintf("new-%03d", seq) }, IntN: func(n int) int { return n - 1 }}
+	return trainer.NewTestService(func() string { seq++; return fmt.Sprintf("new-%03d", seq) }, func(n int) int { return n - 1 })
 }

@@ -411,8 +411,8 @@ func (s Service) StartExam(ctx context.Context, store ExamStartStore, owner Owne
 			return StartExamResult{}, err
 		}
 	}
-	if s.NewID == nil || s.IntN == nil {
-		return StartExamResult{}, fmt.Errorf("exam creation: supply ID generator and randomness: %w", ErrInvalid)
+	if s.newID == nil || s.intN == nil {
+		return StartExamResult{}, fmt.Errorf("exam creation: initialize trainer with NewService: %w", ErrInvalid)
 	}
 	catalog, err := store.ActiveCatalog(ctx)
 	if err != nil {
@@ -427,7 +427,7 @@ func (s Service) StartExam(ctx context.Context, store ExamStartStore, owner Owne
 		questions[i] = q.Question
 		data[q.Question.ID] = q
 	}
-	selected, err := SelectQuestions(questions, s.IntN)
+	selected, err := SelectQuestions(questions, s.intN)
 	if err != nil {
 		return StartExamResult{}, err
 	}
@@ -435,10 +435,10 @@ func (s Service) StartExam(ctx context.Context, store ExamStartStore, owner Owne
 	if err != nil {
 		return StartExamResult{}, fmt.Errorf("sample new exam time after locks: %w", err)
 	}
-	snapshot := ExamSnapshot{ID: s.NewID(), Owner: owner, BankVersionID: catalog.BankVersionID, StartedAt: now,
+	snapshot := ExamSnapshot{ID: s.newID(), Owner: owner, BankVersionID: catalog.BankVersionID, StartedAt: now,
 		Slots: make([]ExamSlotSnapshot, len(selected))}
 	for i, q := range selected {
-		snapshot.Slots[i] = ExamSlotSnapshot{AttemptID: s.NewID(), Position: i + 1, Question: data[q.ID]}
+		snapshot.Slots[i] = ExamSlotSnapshot{AttemptID: s.newID(), Position: i + 1, Question: data[q.ID]}
 	}
 	exam, err := restoreExam(snapshot)
 	if err != nil {

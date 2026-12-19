@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"regexp"
 	"slices"
 	"testing"
 	"time"
@@ -326,6 +327,29 @@ func TestServiceAbandonReviewAndExpiry(t *testing.T) {
 		if _, err := service().GetExam(context.Background(), m, examCmd()); err != nil || len(m.changes) != correct+1 {
 			t.Fatalf("expiry read repeated write: %v", err)
 		}
+	}
+}
+
+func TestNewServiceStartsExamWithUUIDs(t *testing.T) {
+	m := newMemory()
+	m.exams = make(map[string]trainer.ExamSnapshot)
+	got, err := trainer.NewService().StartExam(context.Background(), m, accountOwner)
+	if err != nil || !got.Created || len(got.Exam.Slots) != trainer.ExamQuestionCount {
+		t.Fatalf("start exam: %+v, %v", got, err)
+	}
+	uuid := regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`)
+	examID := got.Exam.Summary.ID
+	if !uuid.MatchString(examID) {
+		t.Fatalf("invalid exam ID: %q", examID)
+	}
+	ids := map[string]bool{examID: true}
+	questions := map[string]bool{}
+	for _, slot := range got.Exam.Slots {
+		if !uuid.MatchString(slot.AttemptID) || ids[slot.AttemptID] || questions[slot.Question.ID] {
+			t.Fatalf("invalid or duplicate generated slot: %+v", slot)
+		}
+		ids[slot.AttemptID] = true
+		questions[slot.Question.ID] = true
 	}
 }
 
@@ -721,7 +745,7 @@ func TestStartServiceFailures(t *testing.T) {
 	// Duplicate generated slot IDs are rejected before inserting the ticket.
 	m := newMemory()
 	m.exams = make(map[string]trainer.ExamSnapshot)
-	s := trainer.Service{NewID: func() string { return "same-id" }, IntN: func(int) int { return 0 }}
+	s := trainer.NewTestService(func() string { return "same-id" }, func(int) int { return 0 })
 	if _, err := s.StartExam(context.Background(), m, accountOwner); !errors.Is(err, trainer.ErrInvalidState) || m.inserts != 0 {
 		t.Fatalf("bad ID generator: %v", err)
 	}
