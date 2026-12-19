@@ -31,9 +31,11 @@ Run the Go domain tests from the repository root:
 go test ./...
 ```
 
-`internal/trainer` contains the pure exam, review, practice, and progress rules.
-It takes explicit times and a supplied random selection function. Application
-orchestration, HTTP handlers, and persistence are not implemented yet.
+`internal/trainer` contains the pure rules and the storage-backed trainer service
+for exams, review, practice, and progress. The service accepts transaction-bound
+stores; application code owns the transaction. See the [trainer service boundary](docs/trainer-service.md)
+for operations, storage contracts, and result types. Concrete persistence,
+application orchestration, and HTTP handlers are not implemented yet.
 
 ## License and question bank
 

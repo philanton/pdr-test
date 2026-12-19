@@ -1,7 +1,8 @@
-// Package trainer implements the trainer's pure domain rules. Callers supply
-// authoritative times, immutable question versions, and owner-scoped history.
-// Callers also own authorization, serialization, and persistence of transitions.
-// These server-side types contain solutions and must not be sent directly to clients.
+// Package trainer implements pure domain rules and storage-backed trainer use
+// cases. Service owns loading, locking, state restoration and persistence through
+// caller-supplied transaction-bound stores. Callers own transaction boundaries
+// and authenticated identity. Storage-boundary types contain solutions; service
+// results expose solutions only in successful feedback for submitted answers.
 package trainer
 
 import (
