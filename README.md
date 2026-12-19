@@ -25,6 +25,18 @@ The v1 design, architecture, and HTTP contract are documented. The app is not li
 
 Before changing Go code, read the [Go coding standards](docs/go-coding-standards.md) and [dependency catalog](docs/go-dependencies.md). See the [Git and release workflow](docs/git-and-release-workflow.md) for branches, staging checks, production promotion, and rollback. See [AGENTS.md](AGENTS.md) for repository instructions when working with coding agents.
 
+Run the Go domain tests from the repository root:
+
+```sh
+go test ./...
+```
+
+`internal/trainer` contains the pure rules and the storage-backed trainer service
+for exams, review, practice, and progress. The service accepts transaction-bound
+stores; application code owns the transaction. See the [trainer service boundary](docs/trainer-service.md)
+for operations, storage contracts, and result types. Concrete persistence,
+application orchestration, and HTTP handlers are not implemented yet.
+
 ## License and question bank
 
 The code is [MIT-licensed](LICENSE). The official question bank and its illustrations are separate from that license. Redistribution permission is still pending, so official material is not included in this repository. Use synthetic questions and images for shared examples and tests.
