@@ -17,6 +17,8 @@ var (
 	ErrNotFound = errors.New("trainer item not found")
 )
 
+var ErrInvalidState = errors.New("invalid stored trainer state")
+
 // Question identifies an immutable question version. Positions are one-based;
 // option positions are contiguous, from 1 through OptionCount.
 type Question struct {
@@ -26,6 +28,77 @@ type Question struct {
 	Position              int
 	OptionCount           int
 	CorrectAnswerPosition int
+}
+
+// Answer contains the three persisted submission fields. A nil *Answer denotes
+// an unanswered slot; partial nullable SQL tuples must be rejected by adapters.
+type Answer struct {
+	AnswerPosition int
+	Unsure         bool
+	SubmittedAt    time.Time
+}
+
+// Feedback is available only after a successful submission.
+type Feedback struct {
+	AnswerPosition        int
+	CorrectAnswerPosition int
+	Correct               bool
+	Unsure                bool
+	SubmittedAt           time.Time
+}
+
+// Attempt is a submitted answer, never a draft or an unanswered exam slot.
+type Attempt struct {
+	ID         string
+	QuestionID string
+	Feedback   Feedback
+}
+
+type AnswerOption struct {
+	Position int
+	Text     string
+}
+
+// QuestionImage contains versioned application asset identities, not object
+// storage keys or provider URLs. Transport owns the eventual app URL mapping.
+type QuestionImage struct {
+	ID       string
+	Position int
+	Alt      *string
+}
+
+// QuestionContent is safe for an unanswered question or a practice revisit.
+type QuestionContent struct {
+	Prompt  string
+	Options []AnswerOption
+	Images  []QuestionImage
+}
+
+// QuestionData is the trainer's immutable catalog value at the storage
+// boundary. It includes a solution. Return QuestionView to callers instead.
+type QuestionData struct {
+	Question Question
+	Content  QuestionContent
+}
+
+// QuestionView omits solutions. Only successful feedback may reveal one.
+type QuestionView struct {
+	ID       string
+	Position int
+	Content  QuestionContent
+}
+
+type Topic struct {
+	ID             string
+	Title          string
+	Number         int
+	SubtopicNumber *int
+}
+
+type Catalog struct {
+	BankVersionID string
+	Topics        []Topic
+	Questions     []QuestionData
 }
 
 func (q Question) validate() error {
@@ -44,26 +117,24 @@ func (q Question) validate() error {
 	return nil
 }
 
-// SelectQuestions selects an ordered ticket without replacement. Supply a
-// uniform random intN for production or a deterministic function for tests.
-// intN must return a value in [0, n); the input catalog is never changed.
-func SelectQuestions(catalog []Question, intN func(n int) int) ([]Question, error) {
-	if len(catalog) < ExamQuestionCount || intN == nil {
-		return nil, fmt.Errorf("selection: supply at least 20 questions and intN: %w", ErrInvalid)
+func validateQuestionData(q QuestionData) error {
+	if err := q.Question.validate(); err != nil {
+		return err
 	}
-	if err := validateCatalog(catalog); err != nil {
-		return nil, err
+	if q.Content.Prompt == "" || len(q.Content.Options) != q.Question.OptionCount {
+		return fmt.Errorf("question %s: supply prompt and all ordered options", q.Question.ID)
 	}
-	questions := append([]Question(nil), catalog...)
-	for i := 0; i < ExamQuestionCount; i++ {
-		n := len(questions) - i
-		j := intN(n)
-		if j < 0 || j >= n {
-			return nil, fmt.Errorf("intN(%d): must return a value in [0, %d): %w", n, n, ErrInvalid)
+	for i, option := range q.Content.Options {
+		if option.Position != i+1 || option.Text == "" {
+			return fmt.Errorf("question %s: options need consecutive positions and text", q.Question.ID)
 		}
-		questions[i], questions[i+j] = questions[i+j], questions[i]
 	}
-	return questions[:ExamQuestionCount:ExamQuestionCount], nil
+	for i, image := range q.Content.Images {
+		if image.ID == "" || image.Position != i+1 {
+			return fmt.Errorf("question %s: images need IDs and consecutive positions", q.Question.ID)
+		}
+	}
+	return nil
 }
 
 func validateCatalog(catalog []Question) error {
@@ -83,20 +154,39 @@ func validateCatalog(catalog []Question) error {
 	return nil
 }
 
-// Feedback is available only after a successful submission.
-type Feedback struct {
-	AnswerPosition        int
-	CorrectAnswerPosition int
-	Correct               bool
-	Unsure                bool
-	SubmittedAt           time.Time
-}
-
-// Attempt is a submitted answer, never a draft or an unanswered exam slot.
-type Attempt struct {
-	ID         string
-	QuestionID string
-	Feedback   Feedback
+func validateCatalogData(c Catalog) error {
+	if c.BankVersionID == "" {
+		return fmt.Errorf("catalog: missing bank version: %w", ErrInvalidState)
+	}
+	topics := make(map[string]bool, len(c.Topics))
+	for _, topic := range c.Topics {
+		if topic.ID == "" || topics[topic.ID] || topic.Number < 1 || (topic.SubtopicNumber != nil && *topic.SubtopicNumber < 1) {
+			return fmt.Errorf("catalog: invalid topic identity/order: %w", ErrInvalidState)
+		}
+		topics[topic.ID] = true
+	}
+	questions := make([]Question, len(c.Questions))
+	positions := make(map[string]map[int]bool)
+	for i, q := range c.Questions {
+		if err := validateQuestionData(q); err != nil {
+			return fmt.Errorf("catalog: %w: %v", ErrInvalidState, err)
+		}
+		if q.Question.BankVersionID != c.BankVersionID || !topics[q.Question.TopicID] {
+			return fmt.Errorf("catalog: question outside bank/topic: %w", ErrInvalidState)
+		}
+		if positions[q.Question.TopicID] == nil {
+			positions[q.Question.TopicID] = make(map[int]bool)
+		}
+		if positions[q.Question.TopicID][q.Question.Position] {
+			return fmt.Errorf("catalog: duplicate question position: %w", ErrInvalidState)
+		}
+		positions[q.Question.TopicID][q.Question.Position] = true
+		questions[i] = q.Question
+	}
+	if err := validateCatalog(questions); err != nil {
+		return fmt.Errorf("catalog: %w: %v", ErrInvalidState, err)
+	}
+	return nil
 }
 
 func evaluate(q Question, answerPosition int, unsure bool, now time.Time) (Feedback, error) {
@@ -110,4 +200,48 @@ func evaluate(q Question, answerPosition int, unsure bool, now time.Time) (Feedb
 		AnswerPosition: answerPosition, CorrectAnswerPosition: q.CorrectAnswerPosition,
 		Correct: answerPosition == q.CorrectAnswerPosition, Unsure: unsure, SubmittedAt: now,
 	}, nil
+}
+
+func answerFrom(feedback Feedback) Answer {
+	return Answer{AnswerPosition: feedback.AnswerPosition, Unsure: feedback.Unsure, SubmittedAt: feedback.SubmittedAt}
+}
+
+func questionView(q QuestionData) QuestionView {
+	content := q.Content
+	content.Options = append([]AnswerOption(nil), content.Options...)
+	content.Images = append([]QuestionImage(nil), content.Images...)
+	for i := range content.Images {
+		if content.Images[i].Alt != nil {
+			alt := *content.Images[i].Alt
+			content.Images[i].Alt = &alt
+		}
+	}
+	return QuestionView{ID: q.Question.ID, Position: q.Question.Position, Content: content}
+}
+
+func catalogRules(catalog Catalog) []Question {
+	questions := make([]Question, len(catalog.Questions))
+	for i, q := range catalog.Questions {
+		questions[i] = q.Question
+	}
+	return questions
+}
+
+func hasTopic(catalog Catalog, id string) bool {
+	for _, topic := range catalog.Topics {
+		if topic.ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func comparePosition(a, b int) int {
+	if a < b {
+		return -1
+	}
+	if a > b {
+		return 1
+	}
+	return 0
 }
