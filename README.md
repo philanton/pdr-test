@@ -19,7 +19,20 @@ The v1 design, architecture, and HTTP contract are documented. The app is not li
 | --- | --- |
 | [Product design](docs/product-design.md) | What the learner sees and how each screen behaves. |
 | [Architecture](docs/architecture.md) | How accounts, exams, question-bank editions, and progress are modeled. |
+| [Frontend standards](docs/frontend-standards.md) | Approved stack, state boundaries, and local guest-flow launch commands. |
 | [HTTP API](docs/http-api.md) | Which requests the frontend makes and what the server returns. |
+
+## Frontend preview
+
+The first frontend slice implements the Ukrainian guest exam with synthetic, development-only API fixtures:
+
+```sh
+cd frontend
+npm ci
+npm run dev:mock
+```
+
+Open http://127.0.0.1:5173. See [frontend standards](docs/frontend-standards.md) for state/API boundaries, checks, mock controls, and deferred integration work.
 
 ## Contributing
 
