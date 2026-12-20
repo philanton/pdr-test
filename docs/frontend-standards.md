@@ -29,6 +29,8 @@ Merge accepted feedback into its request's slot and update counters/outcomes fro
 
 ## Interface conventions
 
+The visual reference is the approved [version 13 clickable site](https://pdr-test-exam-review.polishedtoast8.chatgpt.site). Follow its actual rendered geometry and typography; see the [matched-screen report](frontend-visual-parity.md) for evidence and deliberately retained v1 differences. Do not import prototype authentication, scoring or browser persistence.
+
 Use Ukrainian copy, the existing original car asset, and the exact blue/yellow product palette. Keep header/content at 760 px including padding, use 44 px minimum controls, and preserve safe-area/footer clearance. Use real radios and checkboxes, visible keyboard focus, textual status markers, native modal dialogs with focus restoration, and an on-demand five-column question grid. The grid reveals answered/skipped state, never correctness. Images use contain sizing and an accessible enlargement dialog. Short, wide, tall/long-copy, and paired synthetic fixtures exercise layout without publishing licensed question-bank content.
 
 ## Development API

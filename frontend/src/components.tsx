@@ -37,11 +37,13 @@ export function useResource<T>(load: () => Promise<T>, key: string) {
   }, [key, version]);
   return { data, error, retry: () => setVersion(v => v + 1) };
 }
-export function Modal({ title, children, close, sheet = false }: {
+export function Modal({ title, children, close, sheet = false, showClose = true, image = false }: {
   title: string;
   children: ReactNode;
   close: () => void;
   sheet?: boolean;
+  showClose?: boolean;
+  image?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const closeRef = useRef(close);
@@ -52,17 +54,15 @@ export function Modal({ title, children, close, sheet = false }: {
     element.showModal();
     return () => { element.close(); previous?.focus(); };
   }, []);
-  return <dialog ref={ref} className={sheet ? 'modal sheet' : 'modal'} aria-labelledby="dialog-title" onCancel={e => { e.preventDefault(); closeRef.current(); }} onClick={e => {
+  return <dialog ref={ref} className={sheet ? 'modal sheet' : image ? 'modal image-dialog' : 'modal'} aria-labelledby="dialog-title" onCancel={e => { e.preventDefault(); closeRef.current(); }} onClick={e => {
     if (e.target === e.currentTarget)
       close();
   }}>
     <div className="dialog-content">
-      <div className="dialog-heading">
-        <h2 id="dialog-title">
-          {title}
-        </h2>
-        <button className="icon-button" onClick={close} aria-label="Закрити">×</button>
-      </div>
+      {showClose ? <div className="dialog-heading">
+        <h2 id="dialog-title">{title}</h2>
+        <button onClick={close} aria-label="Закрити">Закрити</button>
+      </div> : <h2 id="dialog-title">{title}</h2>}
       {children}
     </div>
   </dialog>;
@@ -97,12 +97,12 @@ export function Header({ remaining }: {
       {remaining === undefined ? <Link className="brand" to="/" aria-label="ПДР Тест — головна">
         <img src={car} alt="" />ПДР Тест</Link> : <span className="brand">
         <img src={car} alt="" />ПДР Тест</span>}
+      <span className="head-note">Тренажер теоретичного іспиту</span>
       {remaining !== undefined ? <div className={`timer ${remaining < 120 ? 'warning' : ''}`} aria-label={`Залишилось ${Math.floor(remaining / 60)} хвилин ${remaining % 60} секунд`}>
-        <span className="clock-icon" aria-hidden="true" />
         {String(Math.floor(remaining / 60)).padStart(2, '0')}:{String(remaining % 60).padStart(2, '0')}
       </div> : <div className="menu-wrap" ref={menu}>
         <button ref={trigger} className="menu-trigger" aria-label="Меню" aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}>
-          <span aria-hidden="true">☰</span>
+          <span className="nav-icon" aria-hidden="true"><i /><i /><i /></span>
           <span className="menu-label">Меню</span>
         </button>
         {open && <nav id="navigation" className="menu" aria-label="Основна навігація">
@@ -124,22 +124,23 @@ export function Page({ children, className = '' }: {
     </main>
   </>;
 }
-export function Media({ images }: {
-  images: Image[];
-}) {
-  const [enlarged, setEnlarged] = useState<Image>();
-  if (!images.length)
-    return null;
+function Illustration({ image }: { image: Image }) {
+  const [shape, setShape] = useState('wide');
+  return <img src={image.url} alt={image.alt ?? 'Ілюстрація до запитання'} data-shape={shape}
+    onLoad={event => { const image = event.currentTarget; setShape(image.naturalWidth / image.naturalHeight > 6 ? 'strip' : image.naturalWidth < image.naturalHeight ? 'portrait' : 'wide'); }} />;
+}
+export function Media({ images, interactive = true }: { images: Image[]; interactive?: boolean }) {
+  const [enlarged, setEnlarged] = useState<{ image: Image; number: number }>();
+  if (!images.length) return null;
   return <>
-    <div className={`question-media ${images.length > 1 ? 'paired' : ''}`}>
-      {images.map((image, index) => <button key={image.id} className="image-button" aria-label={`Збільшити зображення ${index + 1}`} onClick={() => setEnlarged(image)}>
-        <img src={image.url} alt={image.alt ?? 'Ілюстрація до запитання'} />
-        <span>Збільшити ↗</span>
-      </button>)}
+    <div className={`question-media pictures ${images.length > 1 ? 'two' : ''}`}>
+      {images.map((image, index) => interactive ?
+        <button key={image.id} className="image-button picture" aria-label={`Збільшити зображення ${index + 1}`} onClick={() => setEnlarged({ image, number: index + 1 })}>
+          <Illustration image={image} /><span aria-hidden="true">+</span>
+        </button> : <div key={image.id} className="picture"><Illustration image={image} /></div>)}
     </div>
-    {enlarged && <Modal title="Ілюстрація до запитання" close={() => setEnlarged(undefined)}>
-      <img className="enlarged-image" src={enlarged.url} alt={enlarged.alt ?? 'Ілюстрація до запитання'} />
-      <button className="secondary full-width" onClick={() => setEnlarged(undefined)}>Закрити</button>
+    {enlarged && <Modal title={`Зображення ${enlarged.number}`} image close={() => setEnlarged(undefined)}>
+      <img className="enlarged-image" src={enlarged.image.url} alt={enlarged.image.alt ?? 'Ілюстрація до запитання'} />
     </Modal>}
   </>;
 }
@@ -156,7 +157,7 @@ export function Answers({ question, feedback, selected, select, disabled = false
       const correct = feedback?.correct_answer_position === option.position;
       const chosen = (feedback?.answer_position ?? selected) === option.position;
       const wrong = !!feedback && chosen && !correct;
-      return <label key={option.position} className={`answer ${chosen ? 'selected' : ''} ${correct ? 'correct' : ''} ${wrong ? 'wrong' : ''}`}>
+      return <label key={option.position} className={`answer choice ${chosen ? 'selected' : ''} ${correct ? 'correct' : ''} ${wrong ? 'wrong' : ''}`}>
         <input type="radio" name={`answer-${question.id}`} checked={chosen} onChange={() => select?.(option.position)} />
         <span className="letter" aria-hidden="true">
           {letters[option.position - 1] ?? option.position}
@@ -166,7 +167,6 @@ export function Answers({ question, feedback, selected, select, disabled = false
             {correct ? '✓ Правильна відповідь' : '× Ваша відповідь'}
           </span>}
         </span>
-        {chosen && !feedback && <span className="selected-check" aria-hidden="true">✓</span>}
       </label>;
     })}
   </fieldset>;

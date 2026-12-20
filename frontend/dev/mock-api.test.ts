@@ -33,7 +33,7 @@ describe('development API contract', () => {
         expect((await c.call(`/exams/${exam.id}`)).body).toEqual(exam);
     });
     it('accepts once, replays matching requests, rejects edits and unknown slots', async () => {
-        const c = client();
+        const c = client({ now: () => 100000 });
         const exam = await c.start();
         const first = await c.answer(exam, 1, true, true);
         expect(first.body.feedback).toMatchObject({ answer_position: 1, correct_answer_position: 1, correct: true, unsure: true });

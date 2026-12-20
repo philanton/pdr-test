@@ -29,28 +29,21 @@ function QuestionForm({ exam, position, remaining, submit, busy, error }: {
       setRetryPayload(undefined);
   }
   return <>
-    <section className="question-card card">
-      <div className="eyebrow">ЗАПИТАННЯ {position} / {exam.total_questions}
-      </div>
+    <section className="question-card exam-card">
+      <p className="eyebrow question-badge">ЗАПИТАННЯ {position} / {exam.total_questions}</p>
       <h1 ref={heading} tabIndex={-1} className="question-prompt">
         {slot.question.prompt}
       </h1>
       <Media images={slot.question.images} />
       <Answers question={slot.question} feedback={slot.feedback} selected={selected} select={setSelected} disabled={busy || remaining === 0 || !!retryPayload} />
-      {slot.feedback ? <div className={`feedback ${slot.feedback.correct ? 'success' : 'failure'}`} role="status">
-        <strong>
-          {slot.feedback.correct ? '✓ Правильно' : '× Неправильно'}
-        </strong>
-        <p>
-          {slot.feedback.correct ? 'Відповідь збережено. Рухаємося далі.' : 'Правильну відповідь позначено вище.'}
-        </p>
-        {slot.feedback.unsure && <p className="flagged">Позначено для повторення</p>}
-      </div> : <label className="unsure">
+      {slot.feedback ? <>
+        <div className={`feedback ${slot.feedback.correct ? 'success' : 'failure'}`} role="status">
+          {slot.feedback.correct ? 'Ви відповіли правильно.' : 'Ви відповіли неправильно. Правильний варіант позначено вище.'}
+        </div>
+        {slot.feedback.unsure && <div className="review-flag">Позначено для повторення</div>}
+      </> : <label className="unsure check">
         <input type="checkbox" checked={unsure} onChange={e => setUnsure(e.target.checked)} disabled={busy || !!retryPayload || remaining === 0} />
-        <span>
-          <strong>Не впевнений(-а)</strong>
-          <span className="small">Зберегти запитання для повторення</span>
-        </span>
+        <span><strong>Не впевнений(-а)</strong><small>Зберегти запитання для повторення</small></span>
       </label>}
       {error && <ErrorNotice message={error} />}
     </section>
@@ -71,12 +64,12 @@ function ExamFooter({ exam, position, busy, canAnswer, answer }: {
   return <footer className="exam-footer">
     <div>
       <button className="secondary back-button" disabled={position === 1 || busy} onClick={() => nav.move(position - 1)}>Назад</button>
-      <button className="text-button" disabled={busy} onClick={() => nav.next(!answered)}>
-        {answered ? 'Далі →' : 'Пропустити'}
+      <button className={answered ? "primary" : "secondary"} disabled={busy} onClick={() => nav.next(!answered)}>
+        {answered ? 'Далі' : 'Пропустити'}
       </button>
-      <button className="primary" disabled={!canAnswer || answered || busy} onClick={answer}>
+      {!answered && <button className="primary" disabled={!canAnswer || busy} onClick={answer}>
         {busy ? 'Зберігаємо…' : 'Відповісти'}
-      </button>
+      </button>}
     </div>
   </footer>;
 }
@@ -234,23 +227,12 @@ export function ExamScreen() {
   return <Navigation.Provider value={{ move, next }}>
     <Header remaining={remaining} />
     <main id="main" className="container exam-page">
-      <div className="exam-progress">
-        <div>
-          <span>Відповіді <strong>
-            {exam.answered_count} / {exam.total_questions}
-          </strong>
-          </span>
-          <span>Помилки <strong>
-            {exam.wrong_count} / 2</strong>
-          </span>
-        </div>
-        <progress value={exam.answered_count} max={exam.total_questions} aria-label="Прогрес іспиту" />
+      <div className="exam-progress progress-wrap">
+        <div className="row"><span>{`Відповіді: ${exam.answered_count} із ${exam.total_questions}`}</span><span>Помилки: {exam.wrong_count} / 2</span></div>
+        <div className="track" aria-hidden="true"><span style={{ width: `${exam.answered_count / exam.total_questions * 100}%` }} /></div>
+        <progress className="sr-only" value={exam.answered_count} max={exam.total_questions} aria-label="Прогрес іспиту" />
       </div>
-      <div className="question-toolbar">
-        <span>Пробний іспит</span>
-        <button className="secondary grid-trigger" disabled={busy} onClick={() => setGrid(true)}>
-          <span aria-hidden="true">▦</span> Усі запитання</button>
-      </div>
+      <button className="grid-trigger" disabled={busy} onClick={() => setGrid(true)}>Усі запитання <span className="grid-symbol" aria-hidden="true" /></button>
       {expired && <div className="checking" role="status">
         <strong>Перевіряємо результат</strong>
         <p>Час вичерпано. Очікуємо підтвердження сервера.{error && ' Перевірте підключення — повторимо запит після відновлення зв’язку.'}
@@ -258,31 +240,25 @@ export function ExamScreen() {
       </div>}
       {error && <ErrorNotice message={error} retry={() => void refresh()} />}
       <QuestionForm key={`${id}:${position}`} exam={exam} position={position} remaining={remaining} busy={busy} submit={submit} error={writeError} />
-      <button className="text-button abandon-link" disabled={busy || expired} onClick={() => setAbandon(true)}>Перервати іспит</button>
+      <button className="danger quiet abandon-link" disabled={busy || expired} onClick={() => setAbandon(true)}>Перервати іспит</button>
       {grid && <Modal title="Усі запитання" sheet close={() => setGrid(false)}>
-        <p className="muted">Оберіть номер, щоб перейти до запитання.</p>
+        <p className="muted">Відповіді: {exam.answered_count} із {exam.total_questions}</p>
         <div className="question-grid">
           {exam.slots.map(slot => <button key={slot.attempt_id} aria-current={position === slot.position ? 'step' : undefined} aria-label={`Запитання ${slot.position}: ${slot.feedback ? 'відповідь збережено' : skipped.includes(slot.position) ? 'пропущено' : 'без відповіді'}`} className={`${slot.feedback ? 'answered' : skipped.includes(slot.position) ? 'skipped' : ''} ${position === slot.position ? 'current' : ''}`} onClick={() => move(slot.position)}>
             {slot.position}
-            <span aria-hidden="true">
-              {slot.feedback ? '✓' : skipped.includes(slot.position) ? '·' : ''}
-            </span>
+            {(slot.feedback || skipped.includes(slot.position)) && <span className="grid-mark" aria-hidden="true">{slot.feedback ? '✓' : '•'}</span>}
           </button>)}
         </div>
-        <div className="grid-legend">
-          <span>✓ Відповідь збережено</span>
-          <span>· Пропущено</span>
-        </div>
-        {skipped.length > 0 && <button className="secondary full-width" onClick={() => move(skipped[0])}>До першого пропущеного ({skipped[0]})</button>}
-        <button className="text-button full-width" onClick={() => setGrid(false)}>Закрити</button>
+        <p className="note grid-legend">{'✓ Є відповідь \u00a0 • Пропущено'}</p>
+        {skipped.length > 0 && <button className="primary full-width" onClick={() => move(skipped[0])}>До пропущеного №{skipped[0]}</button>}
       </Modal>}
-      {abandon && <Modal title="Перервати іспит?" close={() => {
+      {abandon && <Modal title="Перервати іспит?" showClose={false} close={() => {
         if (!busy)
           setAbandon(false);
       }}>
-        <p>Збережені відповіді залишаться в результаті. Продовжити цей іспит буде неможливо.</p>
+        <p>Іспит завершиться, а поточний результат збережеться. Почати цей іспит знову буде неможливо.</p>
         <div className="modal-actions">
-          <button autoFocus className="primary" disabled={busy} onClick={() => setAbandon(false)}>Продовжити іспит</button>
+          <button autoFocus className="secondary" disabled={busy} onClick={() => setAbandon(false)}>Продовжити іспит</button>
           <button className="danger" disabled={busy} onClick={() => void abandonExam()}>
             {busy ? 'Завершуємо…' : 'Перервати'}
           </button>
