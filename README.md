@@ -20,6 +20,7 @@ The v1 design, architecture, and HTTP contract are documented. The app is not li
 | [Product design](docs/product-design.md) | What the learner sees and how each screen behaves. |
 | [Architecture](docs/architecture.md) | How accounts, exams, question-bank editions, and progress are modeled. |
 | [HTTP API](docs/http-api.md) | Which requests the frontend makes and what the server returns. |
+| [PostgreSQL storage](docs/postgres-storage.md) | How to apply embedded migrations and run disposable database tests. |
 
 ## Contributing
 
@@ -37,8 +38,11 @@ stores; application code owns the transaction. See the [trainer service boundary
 for operations, storage contracts, and result types. `internal/auth` implements
 email-code authentication, identity linking, opaque guest/account sessions and
 an ephemeral local mock mailbox. See the [auth service boundary](docs/auth-service.md)
-for commit, storage and delivery contracts. Concrete persistence, application
-orchestration, and HTTP handlers are not implemented yet.
+for commit, storage and delivery contracts. `internal/app` coordinates use cases
+through one storage dependency and transaction-bound store. `internal/postgres`
+implements that boundary with pgx and embedded Goose migrations. See the
+[PostgreSQL guide](docs/postgres-storage.md) for the forward migration command and
+real database tests. HTTP handlers and runtime wiring are still follow-on work.
 
 ## License and question bank
 
