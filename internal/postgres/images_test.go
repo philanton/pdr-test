@@ -19,6 +19,8 @@ type imageObjects struct {
 	missing     bool
 	wantContext context.Context
 	t           *testing.T
+	read        func(context.Context, string) (app.Object, error)
+	payload     string
 }
 
 func (s *imageObjects) Get(ctx context.Context, key string) (app.Object, error) {
@@ -29,6 +31,12 @@ func (s *imageObjects) Get(ctx context.Context, key string) (app.Object, error) 
 		s.t.Fatal("HTTP supplied an arbitrary storage key")
 	}
 	s.calls++
+	if s.read != nil {
+		if s.missing {
+			key += ".missing"
+		}
+		return s.read(ctx, key)
+	}
 	if s.missing {
 		return app.Object{}, app.ErrObjectNotFound
 	}
@@ -70,7 +78,8 @@ func TestImageAuthorizationThroughPublicHTTPAndPostgreSQL(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			objects := &imageObjects{t: t}
+			objects := &imageObjects{t: t, payload: "png"}
+			configureMinIO(t, objects)
 			images := app.NewImages(d.store, authentication, objects)
 			h, err := httpapi.New("https://app.example.test", httpapi.Services{Sessions: d.service, Exams: d.service, Practice: d.service, Auth: d.service, Images: images, ReportError: func(context.Context, error) { t.Error("unexpected HTTP image error") }})
 			if err != nil {
@@ -92,7 +101,7 @@ func TestImageAuthorizationThroughPublicHTTPAndPostgreSQL(t *testing.T) {
 				if w.Header().Get("Cache-Control") != "private, no-store" {
 					t.Fatal("image authorization was shared-cacheable")
 				}
-				if want == 200 && w.Body.String() != "png" {
+				if want == 200 && w.Body.String() != objects.payload {
 					t.Fatal("image bytes changed")
 				}
 				if want == 404 && !objects.missing && objects.calls != before {

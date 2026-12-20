@@ -67,8 +67,22 @@ Upload/seed wiring stays in #18.
 
 Adapter tests use the real SDK against a local HTTP server without cloud
 credentials. They verify path-style requests, bytes becoming available before the
-whole object is sent, missing-object translation and context cancellation. A
-real MinIO service has not been exercised by these focused tests.
+whole object is sent, missing-object translation and context cancellation.
+
+The public HTTP/PostgreSQL image tests can also use real MinIO. Supply
+`PDR_POSTGRES_TEST_URL`, `PDR_MINIO_TEST_ENDPOINT`, `PDR_MINIO_TEST_ACCESS_KEY` and
+`PDR_MINIO_TEST_SECRET_KEY`, then run:
+
+```sh
+go test ./internal/postgres -run TestImageAuthorizationThroughPublicHTTPAndPostgreSQL -count=1 -v
+```
+
+Each case creates a unique test bucket, uploads two synthetic PNGs using the
+already approved SDK, and deletes its objects and bucket during cleanup. Tests
+check actual image bytes and missing-object errors through the public HTTP
+entry point, plus current-bank and owned historical access, unrelated owners,
+expired/revoked credentials and no-store headers. This is optional adapter
+verification, not runtime/seed wiring or the later Compose integration suite.
 
 ## Private local delivery
 
