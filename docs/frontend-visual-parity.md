@@ -59,23 +59,23 @@ Private captures remain local, outside the repository:
 
 The reference and paired Home, exam, feedback, grid, result, long-media and review screens were visually inspected. PNG comparisons additionally verified the identical pairs.
 
-With authorized version 13 HTML and its car asset already saved to a private temporary directory, serve it without altering the source:
+With authorized version 13 HTML and its car asset already saved to a local directory, start the reference server and the two app previews in separate terminals. Replace the example reference path with your local copy:
 
 ```sh
-python3 -m http.server 5175 --bind 127.0.0.1 --directory /private/tmp/pdr-reference-v13
+python3 -m http.server 5175 --bind 127.0.0.1 --directory "/path/to/local/reference"
 npm --prefix frontend run dev:mock
 PDR_MOCK_DURATION_SECONDS=5 npm --prefix frontend run dev:mock -- --port 5174 --bypass-lock
 ```
 
-The scripts use the already-approved Playwright/Chromium tooling; no dependency was added. This environment used the installed runtime via:
+If Node cannot resolve `playwright`, set `PDR_PLAYWRIGHT_MODULE` to the absolute path of the Playwright module entry point in an existing installation. The scripts use Playwright's installed Chromium by default; set `PDR_CHROME_PATH` only to use a different local browser executable. The scripts do not require adding Playwright to this project's dependencies.
+
+From the repository root:
 
 ```sh
-export PDR_PLAYWRIGHT_MODULE=/Users/phil/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs
-export PDR_CHROME_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
 node frontend/scripts/visual-reference.mjs
 # Recheck saved geometry and PNG equality without repeating the flows:
 node frontend/scripts/visual-reference.mjs --compare-only
-PDR_SMOKE_SHORT_ORIGIN=http://127.0.0.1:5174 PDR_SMOKE_OUTPUT=/private/tmp/pdr-parity/smoke node frontend/scripts/browser-smoke.mjs
+PDR_SMOKE_SHORT_ORIGIN=http://127.0.0.1:5174 node frontend/scripts/browser-smoke.mjs
 npm --prefix frontend run build
 npm --prefix frontend test
 npm --prefix frontend run check:production
