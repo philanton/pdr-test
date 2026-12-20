@@ -94,7 +94,7 @@ Validation failures must explain what input is wrong and how to fix it, with fie
 
 ## Context, concurrency, and cleanup
 
-**Requirements:** Pass request context through business operations to every database query the request initiates and through other cancelable calls. Context is the first parameter where needed. Keep request context out of stored structs and do not replace it midway with `context.Background()`.
+**Requirements:** Pass request context through business operations to every database query the request initiates and through other cancelable calls. Put `ctx context.Context` first in every application or domain service operation, before storage handles and command arguments, and in any other function or interface method that takes a context. Constructors and pure helpers that do not perform cancelable work do not need a context. Keep request context out of stored structs and do not replace it midway with `context.Background()`.
 
 Set the overall timeout at the request boundary and arrange cancellation there. Its duration is project-specific; add a tighter timeout only for a clear reason. For example, inside an HTTP handler:
 
