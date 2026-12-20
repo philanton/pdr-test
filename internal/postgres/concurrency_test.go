@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/philanton/pdr-test/internal/app"
 	"github.com/philanton/pdr-test/internal/auth"
 	"github.com/philanton/pdr-test/internal/trainer"
@@ -56,10 +57,11 @@ func TestFreshAnswerWaitsPastDeadlineReplayAndExpiryConflictCommit(t *testing.T)
 	}
 	defer holder.Rollback(d.ctx)
 	var deadline time.Time
+	duration := pgtype.Interval{Microseconds: trainer.ExamDuration.Microseconds(), Valid: true}
 	// Age the synthetic exam so this regression crosses a real database
 	// deadline in three seconds while its accepted answer remains in range.
-	if err := holder.QueryRow(d.ctx, `UPDATE exams SET started_at=clock_timestamp()-interval '20 minutes'+interval '3 seconds'
-        WHERE id=$1 RETURNING started_at+interval '20 minutes'`, examID).Scan(&deadline); err != nil {
+	if err := holder.QueryRow(d.ctx, `UPDATE exams SET started_at=clock_timestamp()-$2::interval+interval '3 seconds'
+        WHERE id=$1 RETURNING started_at+$2::interval`, examID, duration).Scan(&deadline); err != nil {
 		t.Fatal(err)
 	}
 	var blocker int32
@@ -306,7 +308,8 @@ func TestConcurrentEmailBudgetAndFlowReplacementRetainIssuances(t *testing.T) {
 func TestExpiryBatchSkipsLockedRowsAndHonorsBound(t *testing.T) {
 	d := seeded(t)
 	guests := []app.StartExamResult{d.start(t, ""), d.start(t, ""), d.start(t, "")}
-	if _, err := d.pool.Exec(d.ctx, `UPDATE exams SET started_at=clock_timestamp()-interval '21 minutes'`); err != nil {
+	duration := pgtype.Interval{Microseconds: trainer.ExamDuration.Microseconds(), Valid: true}
+	if _, err := d.pool.Exec(d.ctx, `UPDATE exams SET started_at=clock_timestamp()-$1::interval-interval '1 minute'`, duration); err != nil {
 		t.Fatal(err)
 	}
 	holder, err := d.pool.Begin(d.ctx)
@@ -331,7 +334,7 @@ func TestExpiryBatchSkipsLockedRowsAndHonorsBound(t *testing.T) {
 		t.Fatal(err)
 	}
 	count, err = d.service.ExpireExams(d.ctx, 5)
-	if err != nil || count != 1 || d.count(t, `SELECT count(*) FROM exams WHERE ended_at=started_at+interval '20 minutes' AND score=0 AND NOT abandoned`) != 3 {
+	if err != nil || count != 1 || d.count(t, `SELECT count(*) FROM exams WHERE ended_at=started_at+$1::interval AND score=0 AND NOT abandoned`, duration) != 3 {
 		t.Fatalf("remaining expiry batch: count=%d err=%v", count, err)
 	}
 }

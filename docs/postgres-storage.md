@@ -115,5 +115,6 @@ rollback, shared guest session locking/cancellation, concurrent account starts,
 practice retries and issuance budgets, challenge replacement, guest import,
 linking/logout, query ownership, constraints and bounded expiry with a locked row.
 
-These are PostgreSQL adapter tests. Compose-stack/browser/object-storage smoke
-tests remain in #19; HTTP, seeding and sweep scheduling are separate follow-ons.
+These are PostgreSQL adapter tests. Compose API integration tests remain in #19,
+and browser smoke tests remain in #23. HTTP, seeding and sweep scheduling are
+separate follow-ons.

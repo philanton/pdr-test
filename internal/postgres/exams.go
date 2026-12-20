@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/philanton/pdr-test/internal/trainer"
 )
 
@@ -163,8 +164,8 @@ func (s *txStore) LockDueExams(ctx context.Context, limit int) ([]trainer.ExamSn
 	if limit <= 0 {
 		return nil, fmt.Errorf("expiry limit must be positive: %w", trainer.ErrInvalid)
 	}
-	rows, err := s.tx.Query(ctx, `SELECT `+examColumns+` FROM exams WHERE ended_at IS NULL AND started_at <= clock_timestamp()-interval '20 minutes'
-        ORDER BY started_at,id LIMIT $1 FOR UPDATE SKIP LOCKED`, limit)
+	rows, err := s.tx.Query(ctx, `SELECT `+examColumns+` FROM exams WHERE ended_at IS NULL AND started_at <= clock_timestamp()-$2::interval
+        ORDER BY started_at,id LIMIT $1 FOR UPDATE SKIP LOCKED`, limit, pgtype.Interval{Microseconds: trainer.ExamDuration.Microseconds(), Valid: true})
 	if err != nil {
 		return nil, storageError(err)
 	}
