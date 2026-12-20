@@ -85,12 +85,18 @@ erDiagram
 
 Fields are required unless marked `?`. All times use `timestamptz`. Pending auth tables are shown in the field list, not the ownership diagram.
 
+The current email/trainer subset is implemented by the embedded migration in
+`internal/postgres`. See [PostgreSQL storage](postgres-storage.md) for migration
+and disposable database commands, constraints and locking. Google pending flows
+remain a candidate for the later provider implementation.
+
 | Table | Fields | Rules |
 | --- | --- | --- |
 | `accounts` | `id uuid`, `created_at timestamptz` | PK. No account-level email used for identity lookup. |
 | `account_identities` | `id uuid`, `account_id uuid`, `provider text`, `subject text`, `display_email text?`, `created_at timestamptz` | Account FK; unique `(provider, subject)` and unique `(account_id, provider)`. For email-code use the verified subject for display; for Google, copy a verified email if present and refresh it on a successful Google verification, without changing the subject. |
 | `sessions` | `id uuid`, `account_id uuid?`, `token_digest bytea`, `created_at timestamptz`, `expires_at timestamptz`, `revoked_at timestamptz?` | Nullable account FK; unique digest; null account means guest. |
-| `email_code_challenges` | `id uuid`, `email text`, `code_digest bytea`, `browser_binding_digest bytea`, `failed_attempts integer`, `created_at timestamptz`, `expires_at timestamptz`, `used_at timestamptz?`, `intent text`, `link_session_id uuid?` | Keyed code digest, browser binding, expiry and atomic one-time use. Link intent requires the initiating account session; sign-in intent has no link session. |
+| `email_code_challenges` | `id uuid`, `email text`, `code_digest bytea`, `browser_binding_digest bytea`, `failed_attempts integer`, `created_at timestamptz`, `expires_at timestamptz`, `used_at timestamptz?`, `intent text`, `session_id uuid?` | Latest challenge per browser/purpose/session, including consumed state through expiry. Bind sign-in to its proven guest when present; linking requires its initiating account session. |
+| `email_code_issuances` | `challenge_id uuid`, `email text`, `issued_at timestamptz` | Independent rolling-hour issuance history; replacing or consuming a challenge cannot refund its budget. |
 | `google_sign_in_flows` | `id uuid`, `state_digest bytea`, `browser_binding_digest bytea`, `nonce_digest bytea`, `pkce_verifier_ciphertext bytea`, `created_at timestamptz`, `expires_at timestamptz`, `used_at timestamptz?`, `intent text`, `link_session_id uuid?` | Unique state digest, browser binding, expiry and atomic one-time use. Link intent requires the initiating account session; sign-in intent has no link session. |
 | `question_bank_versions` | `id uuid`, `approved_on date`, `source_url text`, `imported_at timestamptz`, `is_active boolean` | Unique source date for this bank; at most one active version. |
 | `question_topics` | `id uuid`, `bank_version_id uuid`, `topic_number integer`, `subtopic_number integer?`, `title text` | Bank FK; unique version and topic/subtopic pair, including when subtopic is null. |

@@ -97,3 +97,7 @@ practice progress. They check context identity and cancellation without sleeps.
 These tests do not prove PostgreSQL isolation, locks, constraints or concurrency,
 HTTP/cookie behavior, production mail delivery, or runtime configuration. Those
 remain with the later adapter tickets.
+
+The implemented [PostgreSQL adapter](postgres-storage.md) supplies this storage
+contract and separate real database tests for locks, constraints, transaction
+outcomes and post-lock timing. App's fake tests remain independent of PostgreSQL.
