@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { initialHints, secondsLeft, saveHints, loadHints } from './hints';
-import { ApiError, request, type Exam } from './api';
+import { ApiError, request, invalidatePrivateRequests, type Exam } from './api';
 const exam = { id: 'exam', state: 'active', slots: [1, 2, 3].map(position => ({ position, feedback: position === 1 ? { correct: true } : null })) } as Exam;
 afterEach(() => vi.unstubAllGlobals());
 describe('navigation hints', () => {
@@ -35,6 +35,19 @@ describe('native fetch boundary', () => {
         vi.stubGlobal('fetch', fetch);
         await request('/exams/id/answers/slot', 'PUT', { answer_position: 2, unsure: true });
         expect(fetch).toHaveBeenCalledWith('/api/v1/exams/id/answers/slot', expect.objectContaining({ credentials: 'same-origin', cache: 'no-store', body: '{"answer_position":2,"unsure":true}' }));
+    });
+    it('handles an empty logout response without requiring JSON',async()=>{
+        vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(null,{status:204})));
+        await expect(request('/auth/logout','POST')).resolves.toBeUndefined();
+    });
+    it('ignores stale authentication failures after a new session transition',async()=>{
+        const dispatchEvent=vi.fn();vi.stubGlobal('window',{dispatchEvent});
+        let resolve!:(response:Response)=>void;
+        vi.stubGlobal('fetch',vi.fn(()=>new Promise<Response>(done=>{resolve=done;})));
+        const pending=request('/topics');invalidatePrivateRequests();resolve(new Response('{"message":"Увійдіть."}',{status:401}));
+        await expect(pending).rejects.toMatchObject({status:401});expect(dispatchEvent).not.toHaveBeenCalled();
+        vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response('{"message":"Увійдіть."}',{status:401})));
+        await expect(request('/topics')).rejects.toMatchObject({status:401});expect(dispatchEvent).toHaveBeenCalledOnce();
     });
     it('retains a terminal summary in a conflict and localizes network failures', async () => {
         vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response('{"message":"Іспит завершено.","exam":{"state":"failed"}}', { status: 409 })));

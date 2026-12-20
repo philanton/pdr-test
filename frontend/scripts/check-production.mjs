@@ -8,7 +8,7 @@ async function files(directory) {
 }
 const built = await files(root);
 assert(built.some(path => path.pathname.endsWith('.js')), 'Build the frontend first');
-const forbidden = ['development-exam-api', 'pdr_dev_guest', 'PDR_MOCK_', '/dev-images/', 'correctPosition', 'Умовна схема', 'Перед початком поїздки ви помітили', 'Що варто зробити перед початком руху з місця?', 'Широка схема перехрестя', 'pdr-exam-session-v2', 'reviewCode'];
+const forbidden = ['development-exam-api', 'pdr_dev_guest', 'PDR_MOCK_', '/dev-images/', 'correctPosition', 'Умовна схема', 'Перед початком поїздки ви помітили', 'Що варто зробити перед початком руху з місця?', 'Широка схема перехрестя', 'pdr-exam-session-v2', 'reviewCode', 'pdr_dev_flow', 'openMailbox', 'Локальна тестова скринька'];
 for (const file of built) {
   const text = await readFile(file, 'utf8');
   for (const marker of forbidden) assert(!text.includes(marker), `${marker} leaked into ${fileURLToPath(file)}`);

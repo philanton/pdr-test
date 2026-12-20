@@ -59,7 +59,10 @@ export type Review = {
 export class ApiError extends Error {
     constructor(message: string, public status: number, public exam?: ExamSummary) { super(message); }
 }
+let privateEpoch = 0;
+export function invalidatePrivateRequests() { privateEpoch++; }
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
+    const epoch = privateEpoch;
     let response: Response;
     try {
         response = await fetch(`/api/v1${path}`, {
@@ -71,7 +74,11 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
     catch {
         throw new ApiError('Немає зв’язку із сервером. Перевірте підключення та спробуйте ще раз.', 0);
     }
+    if (response.status === 204 && response.ok)
+        return undefined as T;
     const data = await response.json().catch(() => null);
+    if (response.status === 401 && epoch === privateEpoch && typeof window !== 'undefined')
+        window.dispatchEvent(new Event('pdr-session-expired'));
     if (!response.ok)
         throw new ApiError(data?.message || 'Не вдалося виконати запит. Спробуйте ще раз.', response.status, data?.exam);
     if (data === null)
@@ -80,3 +87,47 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
 }
 export const getExam = (id: string) => request<Exam>(`/exams/${encodeURIComponent(id)}`);
 export const examPath = (id: string) => `/exams/${encodeURIComponent(id)}`;
+export type LatestResult = 'correct' | 'correct_unsure' | 'wrong_unsure' | 'wrong' | 'unanswered';
+export type Progress = Record<LatestResult, number> & {
+    total: number;
+};
+export type Topic = {
+    id: string;
+    title: string;
+    topic_number: number;
+    subtopic_number: number | null;
+    progress: Progress;
+};
+export type TopicsResponse = {
+    bank_version_id: string;
+    progress: Progress;
+    topics: Topic[];
+};
+export type Manifest = {
+    topic_id: string;
+    progress: Progress;
+    questions: {
+        id: string;
+        position: number;
+        latest_result: LatestResult;
+    }[];
+};
+export type Detail = {
+    question: Question;
+    latest_result: LatestResult;
+};
+export type Identity = {
+    provider: 'email' | 'google';
+    display_email: string | null;
+};
+export type Challenge = {
+    challenge_id: string;
+    resend_after_seconds: number;
+};
+export type PracticeResponse = {
+    id: string;
+    feedback: Feedback;
+    latest_result: LatestResult;
+    topic_progress: Progress;
+    overall_progress: Progress;
+};

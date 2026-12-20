@@ -1,11 +1,11 @@
+import type { Server } from 'node:http';
 import { randomUUID } from 'node:crypto';
 import type { Plugin } from 'vite';
 import type { Exam, ExamSummary, Session } from '../src/api';
 import { correctPosition, diagram, questions } from './fixtures.ts';
-export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnswerOnce = false } = {}) {
-    const owners = new Map<string, {
-        exams: Exam[];
-    }>();
+import { createLearnerMock, type Owner, type Mail } from './learner.ts';
+export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnswerOnce = false, deliver = (_mail: Mail) => { }, largeTopic = false, emptyLastTopic = false } = {}) {
+    const owners = new Map<string, Owner>();
     const stamp = () => new Date(now()).toISOString();
     const summary = ({ slots: _slots, ...exam }: Exam): ExamSummary => exam;
     function finish(exam: Exam, reason: Exam['end_reason']) {
@@ -19,28 +19,35 @@ export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnsw
         if (exam.state === 'active' && now() >= Date.parse(exam.deadline_at))
             finish(exam, 'expired');
     }
+    const learner = createLearnerMock(owners, refresh, now, deliver, largeTopic, emptyLastTopic);
     return async (request: Request): Promise<Response> => {
         const url = new URL(request.url);
         const path = url.pathname.replace(/^\/api\/v1/, '');
         const json = (data: unknown, status = 200, cookie?: string) => new Response(JSON.stringify(data), {
             status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'private, no-store', ...(cookie ? { 'Set-Cookie': cookie } : {}) },
         });
-        if (request.method !== 'GET' && request.headers.get('origin') !== url.origin)
+        let requestOrigin = request.headers.get('origin');
+        try {
+            if (!requestOrigin && request.headers.get('referer'))
+                requestOrigin = new URL(request.headers.get('referer')!).origin;
+        }
+        catch { /* Reject malformed origins. */ }
+        if (request.method !== 'GET' && requestOrigin !== url.origin)
             return json({ message: 'Недозволене джерело запиту.' }, 403);
         if (path.startsWith('/dev-images/') && request.method === 'GET')
             return new Response(diagram(path.split('/').pop()!.replace('.svg', '')), { headers: { 'Content-Type': 'image/svg+xml' } });
         let ownerId = request.headers.get('cookie')?.match(/(?:^|;\s*)pdr_dev_guest=([^;]+)/)?.[1];
-        let owner = ownerId ? owners.get(ownerId) : undefined;
+        let owner = learner.resolveOwner(ownerId, ownerId ? owners.get(ownerId) : undefined);
         if (request.method === 'GET' && path === '/session') {
             owner?.exams.forEach(refresh);
-            const session: Session = { kind: owner ? 'guest' : 'signed_out', active_exam_id: owner?.exams.find(e => e.state === 'active')?.id ?? null, last_ended_exam_id: owner?.exams.findLast(e => e.state !== 'active')?.id ?? null };
+            const session: Session = { kind: owner?.kind ?? 'signed_out', active_exam_id: owner?.exams.find(e => e.state === 'active')?.id ?? null, last_ended_exam_id: owner?.exams.findLast(e => e.state !== 'active')?.id ?? null };
             return json(session);
         }
         if (request.method === 'POST' && path === '/exams') {
             let cookie: string | undefined;
             if (!owner) {
                 ownerId = randomUUID();
-                owner = { exams: [] };
+                owner = learner.newOwner('guest');
                 owners.set(ownerId, owner);
                 cookie = `pdr_dev_guest=${ownerId}; HttpOnly; SameSite=Lax; Path=/`;
             }
@@ -48,10 +55,13 @@ export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnsw
             const active = owner.exams.find(e => e.state === 'active');
             if (active)
                 return json(active);
-            const exam: Exam = { id: randomUUID(), state: 'active', started_at: stamp(), deadline_at: new Date(now() + durationSeconds * 1000).toISOString(), ended_at: null, server_time: stamp(), total_questions: 20, answered_count: 0, correct_count: 0, wrong_count: 0, score: null, end_reason: null, slots: questions().map(question => ({ attempt_id: randomUUID(), position: question.position, question, feedback: null })) };
+            const exam: Exam = { id: randomUUID(), state: 'active', started_at: stamp(), deadline_at: new Date(now() + durationSeconds * 1000).toISOString(), ended_at: null, server_time: stamp(), total_questions: 20, answered_count: 0, correct_count: 0, wrong_count: 0, score: null, end_reason: null, slots: questions().map(question => ({ attempt_id: randomUUID(), position: question.position, question: learner.examQuestion(question), feedback: null })) };
             owner.exams.push(exam);
             return json(exam, 201, cookie);
         }
+        const learned = await learner.handle(request, path, ownerId, owner);
+        if (learned)
+            return learned;
         const match = path.match(/^\/exams\/([^/]+)(?:\/(review|abandon|answers)(?:\/([^/]+))?)?$/);
         const exam = owner?.exams.find(e => e.id === match?.[1]);
         if (!exam || !match)
@@ -97,6 +107,7 @@ export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnsw
             }
             const correct = body.answer_position === correctPosition(slot.position);
             slot.feedback = { ...body, correct_answer_position: correctPosition(slot.position), correct, submitted_at: stamp() };
+            learner.record(owner, slot.question.id, slot.feedback!);
             exam.answered_count++;
             if (correct)
                 exam.correct_count++;
@@ -112,8 +123,27 @@ export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnsw
     };
 }
 export function mockPlugin(): Plugin {
-    const handle = createMockApi({ durationSeconds: Number(process.env.PDR_MOCK_DURATION_SECONDS) || 1200, failAnswerOnce: process.env.PDR_MOCK_FAIL_ANSWER_ONCE === '1' });
-    return { name: 'development-exam-api', configureServer(server) {
+    const mailbox: Mail[] = [];
+    let opening: Promise<Server> | undefined;
+    let closing: Promise<void> | undefined;
+    const closeInbox = () => {
+        if (closing)
+            return closing;
+        if (!opening)
+            return Promise.resolve();
+        closing = opening.then(server => new Promise<void>(resolve => { server.closeAllConnections(); server.close(() => resolve()); })).catch(() => { });
+        return closing;
+    };
+    let mailboxFailure = false;
+    const handle = createMockApi({ durationSeconds: Number(process.env.PDR_MOCK_DURATION_SECONDS) || 1200, failAnswerOnce: process.env.PDR_MOCK_FAIL_ANSWER_ONCE === '1', deliver: mail => { if(mailboxFailure) throw new Error('Mailbox unavailable'); mailbox.push(mail); }, largeTopic: process.env.PDR_MOCK_LARGE_TOPIC === '1', emptyLastTopic: process.env.PDR_MOCK_EMPTY_TOPIC === '1' });
+    return { name: 'development-exam-api', closeBundle: closeInbox, async configureServer(server) {
+            const { openMailbox } = await import('./mailbox.ts');
+            // Vite prepares a replacement server before closing the old one.
+            // Bind only after the new HTTP listener starts, after old resources close.
+            server.httpServer?.once('listening', () => {
+                opening = openMailbox(mailbox, Number(process.env.PDR_MOCK_MAILBOX_PORT) || 5176);
+                opening.catch(error => { mailboxFailure = true; server.config.logger.error(`Local test mailbox failed: ${error.message}`); });
+            });
             server.middlewares.use(async (req, res, next) => {
                 if (!req.url?.startsWith('/api/'))
                     return next();
@@ -121,7 +151,12 @@ export function mockPlugin(): Plugin {
                     const chunks: Buffer[] = [];
                     for await (const chunk of req)
                         chunks.push(Buffer.from(chunk));
-                    const origin = `http://${req.headers.host}`;
+                    const origin = `http://127.0.0.1:${server.config.server.port}`;
+                    if (req.headers.host !== new URL(origin).host) {
+                        res.statusCode = 403;
+                        res.end(JSON.stringify({ message: 'Недозволений хост.' }));
+                        return;
+                    }
                     const headers = new Headers();
                     for (const [key, value] of Object.entries(req.headers))
                         if (value)

@@ -19,12 +19,12 @@ The v1 design, architecture, and HTTP contract are documented. The app is not li
 | --- | --- |
 | [Product design](docs/product-design.md) | What the learner sees and how each screen behaves. |
 | [Architecture](docs/architecture.md) | How accounts, exams, question-bank editions, and progress are modeled. |
-| [Frontend standards](docs/frontend-standards.md) | Approved stack, state boundaries, and local guest-flow launch commands. |
+| [Frontend standards](docs/frontend-standards.md) | Approved stack, state boundaries, and local learner preview commands. |
 | [HTTP API](docs/http-api.md) | Which requests the frontend makes and what the server returns. |
 
 ## Frontend preview
 
-The first frontend slice implements the Ukrainian guest exam with synthetic, development-only API fixtures:
+The frontend implements guest exams, email sign-in, topic practice/progress, and account/logout with synthetic, development-only API fixtures. Google authentication is deferred.
 
 ```sh
 cd frontend
@@ -32,7 +32,9 @@ npm ci
 npm run dev:mock
 ```
 
-Open http://127.0.0.1:5173. See [frontend standards](docs/frontend-standards.md) for state/API boundaries, checks, mock controls, and deferred integration work.
+Open http://127.0.0.1:5173. For email sign-in, use `anton@example.test`, request a code, then open `http://127.0.0.1:5176/` directly in a separate tab and refresh it to read the newest synthetic code. Enter that code in the app. No email is sent and no code is logged or returned by the normal API. See the [learner UI preview and verification guide](docs/learner-ui-verification.md) for the full flow.
+
+See [frontend standards](docs/frontend-standards.md) for state/API boundaries, checks, mock controls, and deferred integration work.
 
 ## Contributing
 

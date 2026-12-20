@@ -1,5 +1,7 @@
 # Version 13 visual comparison
 
+See the subsequent [signed-in learner comparison](learner-ui-verification.md) for the completed email, topic/practice and account screens. This report records the guest visual baseline.
+
 Compared on 2026-12-20 on `feat/guest-exam-frontend`, continuing the separate frontend worktree. This is visual verification of the in-scope guest screens, not a claim about the deferred signed-in product or real Go API integration.
 
 ## Reference and access

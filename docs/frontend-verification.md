@@ -1,5 +1,7 @@
 # Guest frontend verification
 
+The subsequent [complete learner verification](learner-ui-verification.md) adds email sign-in and signed-in flows; its current limitations supersede the initial deferred-UI list below.
+
 Verified on 2026-12-20 in the separate `feat/guest-exam-frontend` worktree, based on `origin/main` at `ca73fe16dc429265816f8a56c7bab728b8b22b4a`. The normal checkout and in-progress auth branch were not switched or edited. This is the first guest slice of #20/#21; it does not close the full learner UI issue.
 
 The subsequent [version 13 visual alignment report](frontend-visual-parity.md) supersedes the initial visual treatment and fixture copy described by this first pass. The same functional scenarios remain covered.

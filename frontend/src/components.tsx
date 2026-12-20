@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation } from 'react-router';
 import type { Feedback, Image, Question } from './api';
+import { useSession } from './session';
 import car from '../../assets/logo.svg';
 const letters = ['А', 'Б', 'В', 'Г', 'Д'];
 export const errorText = (e: unknown) => e instanceof Error ? e.message : 'Не вдалося завантажити дані. Спробуйте ще раз.';
@@ -74,6 +75,8 @@ export function Header({ remaining }: {
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   const location = useLocation();
+  const {session} = useSession();
+  const setup = location.pathname === '/sign-in' || location.pathname === '/account/email';
   useEffect(() => { setOpen(false); }, [location.pathname]);
   useEffect(() => {
     if (!open)
@@ -100,14 +103,17 @@ export function Header({ remaining }: {
       <span className="head-note">Тренажер теоретичного іспиту</span>
       {remaining !== undefined ? <div className={`timer ${remaining < 120 ? 'warning' : ''}`} aria-label={`Залишилось ${Math.floor(remaining / 60)} хвилин ${remaining % 60} секунд`}>
         {String(Math.floor(remaining / 60)).padStart(2, '0')}:{String(remaining % 60).padStart(2, '0')}
-      </div> : <div className="menu-wrap" ref={menu}>
+      </div> : setup ? null : <div className="menu-wrap" ref={menu}>
         <button ref={trigger} className="menu-trigger" aria-label="Меню" aria-expanded={open} aria-controls="navigation" onClick={() => setOpen(!open)}>
           <span className="nav-icon" aria-hidden="true"><i /><i /><i /></span>
           <span className="menu-label">Меню</span>
         </button>
         {open && <nav id="navigation" className="menu" aria-label="Основна навігація">
           <Link aria-current={location.pathname === '/' ? 'page' : undefined} to="/">Головна</Link>
-          <Link to="/sign-in">Увійти або зареєструватися</Link>
+          {session?.kind === 'account' ? <>
+            <Link aria-current={location.pathname.startsWith('/topics')?'page':undefined} to="/topics">Навчання за темами</Link>
+            <Link aria-current={location.pathname.startsWith('/account')?'page':undefined} to="/account">Обліковий запис</Link>
+          </> : <Link to="/sign-in">Увійти або зареєструватися</Link>}
         </nav>}
       </div>}
     </div>

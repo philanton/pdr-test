@@ -1,12 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useParams } from 'react-router';
-import { examPath, getExam, request, type Exam, type Review, type Session } from './api';
+import { examPath, getExam, request, type Exam, type Review } from './api';
 import { clearHints } from './hints';
 import { ErrorNotice, Loading, Media, Page, errorText, useResource } from './components';
+import { useSession } from './session';
 import car from '../../assets/logo.svg';
 
 export function Home() {
-  const { data: session, error, retry } = useResource(() => request<Session>('/session'), 'session');
+  const { session, error, refresh: retry } = useSession();
   const [pending, setPending] = useState(false);
   const [startError, setStartError] = useState('');
   const navigate = useNavigate();
@@ -39,12 +40,12 @@ export function Home() {
         {session?.last_ended_exam_id && <Link className="button" to={`${examPath(session.last_ended_exam_id)}/result`}>Останній результат</Link>}
       </div>}
       {startError && <ErrorNotice message={startError} />}
-      <p className="home-guest">{session?.active_exam_id ? 'Ваш іспит ще триває.' : 'Обліковий запис не потрібен.'}</p>
+      <p className="home-guest" hidden={session?.kind==='account' && !session.active_exam_id}>{session?.active_exam_id ? 'Ваш іспит ще триває.' : 'Обліковий запис не потрібен.'}</p>
     </section>
-    <section className="card practice-card" aria-labelledby="learn-title">
+    {session?.kind !== 'account' && <section className="card practice-card" aria-labelledby="learn-title">
       <div><h2 id="learn-title">Навчання за темами</h2><p className="muted">Тренування без таймера доступні після входу.</p></div>
       {session?.active_exam_id ? <p className="note">Вхід доступний після завершення іспиту.</p> : <Link className="button" to="/sign-in">Увійти або зареєструватися</Link>}
-    </section>
+    </section>}
   </Page>;
 }
 
@@ -55,6 +56,7 @@ const reasons = {
   abandoned: 'Ви перервали іспит. Збережено відповіді, які ви встигли подати.',
 };
 export function Result() {
+  const {session} = useSession();
   const { id = '' } = useParams();
   const { data, error, retry } = useResource(async () => {
     const exam = await getExam(id);
@@ -89,8 +91,8 @@ export function Result() {
           <Link className="button" to="/">На головну</Link>
           <button disabled={pending} onClick={() => void start()}>{pending ? 'Відкриваємо…' : 'Почати новий іспит'}</button>
         </div>
-        <hr className="review-divider" />
-        <Link className="button" to="/sign-in">Створити обліковий запис</Link>
+        {session?.kind !== 'account' && <><hr className="review-divider" />
+        <Link className="button" to="/sign-in">Створити обліковий запис</Link></>}
         {startError && <ErrorNotice message={startError} />}
       </section>
     </>}
@@ -122,22 +124,5 @@ export function ReviewScreen() {
         <p><strong>Ваша відповідь:</strong> {item.question.options.find(option => option.position === item.feedback.answer_position)?.text}</p>
         <p><strong>Правильна відповідь:</strong> {item.question.options.find(option => option.position === item.feedback.correct_answer_position)?.text}</p>
       </article>)}
-  </Page>;
-}
-
-export function SignInDeferred() {
-  const { data, error, retry } = useResource(() => request<Session>('/session'), 'session');
-  return <Page>
-    <Link className="button quiet back-link" to="/">На головну</Link>
-    <section className="card notice-card">
-      <h1>{data?.active_exam_id ? 'Спершу завершіть іспит' : 'Навчання за темами'}</h1>
-      {error ? <ErrorNotice message={error} retry={retry} /> : !data ? <Loading /> : data.active_exam_id ? <>
-        <p>Вхід буде доступний після завершення гостьового іспиту.</p>
-        <Link className="button primary" to={examPath(data.active_exam_id)}>Продовжити іспит</Link>
-      </> : <>
-        <p>Вхід і навчання за темами ще готуються. Уже можна пройти пробний іспит без облікового запису.</p>
-        <Link className="button primary" to="/">До пробного іспиту</Link>
-      </>}
-    </section>
   </Page>;
 }
