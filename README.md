@@ -34,8 +34,11 @@ go test ./...
 `internal/trainer` contains the pure rules and the storage-backed trainer service
 for exams, review, practice, and progress. The service accepts transaction-bound
 stores; application code owns the transaction. See the [trainer service boundary](docs/trainer-service.md)
-for operations, storage contracts, and result types. Concrete persistence,
-application orchestration, and HTTP handlers are not implemented yet.
+for operations, storage contracts, and result types. `internal/auth` implements
+email-code authentication, identity linking, opaque guest/account sessions and
+an ephemeral local mock mailbox. See the [auth service boundary](docs/auth-service.md)
+for commit, storage and delivery contracts. Concrete persistence, application
+orchestration, and HTTP handlers are not implemented yet.
 
 ## License and question bank
 

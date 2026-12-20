@@ -22,6 +22,10 @@ The browser sends no owner, result, question list or end time. Answers accept po
 
 ## Session and exams
 
+Guest credentials expire seven days after creation; account credentials expire
+30 days after sign-in. These are fixed lifetimes without runtime settings or
+automatic renewal. Expiry ends credential access and does not delete history.
+
 | Method and route | Request | Success |
 | --- | --- | --- |
 | `GET /session` | No body. Does not create a guest session. | **200** `Session`. |
@@ -48,7 +52,7 @@ For practice the client generates a new UUID only for an intentional submission 
 
 ## Authentication and Account
 
-Ordinary sign-in starts only if there is no active guest exam for the browser. Verify this again on completion and never import guest exams by accepting an owner ID from the client. Linking requires a live account session throughout and stays in that account. Pending flow state is short lived and bound to the initiating browser; never include a code in a response or log a real code. The local-only mock sender may print a development code to its process log. All ordinary browser writes require the exact configured app origin via `Origin`, or via `Referer` only if `Origin` is absent. Missing or untrusted origins are rejected with **403**. This includes guest exam creation, sign-in POSTs, linking, and logout. Google’s top-level GET callback is the exception: verify one-time state bound to the originating browser, and the initiating live session for linking. See the [architecture](architecture.md) for cookie settings. Use only fixed internal destinations after verification: signed-in Home on ordinary sign-in, Account on identity linking, and a safe sign-in or blocked state on ordinary sign-in failure. Do not accept a return URL.
+Ordinary sign-in starts only if there is no active guest exam for the browser. Verify this again on completion and never import guest exams by accepting an owner ID from the client. Linking requires a live account session throughout and stays in that account. Pending flow state is short lived and bound to the initiating browser; never include a code in an ordinary response or log a code. The explicitly local mock sender retains delivered codes in an ephemeral mailbox, accessible only through a private local test endpoint; it does not bypass verification. See [issue #13](https://github.com/philanton/pdr-test/issues/13) and the [auth service boundary](auth-service.md). All ordinary browser writes require the exact configured app origin via `Origin`, or via `Referer` only if `Origin` is absent. Missing or untrusted origins are rejected with **403**. This includes guest exam creation, sign-in POSTs, linking, and logout. Google’s top-level GET callback is the exception: verify one-time state bound to the originating browser, and the initiating live session for linking. See the [architecture](architecture.md) for cookie settings. Use only fixed internal destinations after verification: signed-in Home on ordinary sign-in, Account on identity linking, and a safe sign-in or blocked state on ordinary sign-in failure. Do not accept a return URL.
 
 For ordinary sign-in, an exact verified provider/subject match takes precedence. If an unlinked identity's verified email matches an existing account, do not create a duplicate or link automatically. After verification, email sign-in returns **409** with guidance to use the original method and add the new one in Account; Google returns to the fixed safe sign-in view with the same guidance. Do not create a session or import guest exams on this path. Code requests and other pre-verification steps must not reveal the match.
 
