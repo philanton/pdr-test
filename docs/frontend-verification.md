@@ -40,14 +40,7 @@ Then run:
 PDR_SMOKE_SHORT_ORIGIN=http://127.0.0.1:5174 node frontend/scripts/browser-smoke.mjs
 ```
 
-The verification environment used installed Playwright and the existing Chrome binary via these optional script-only overrides:
-
-```sh
-PDR_PLAYWRIGHT_MODULE=/Users/phil/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright/index.mjs \
-PDR_CHROME_PATH='/Applications/Google Chrome.app/Contents/MacOS/Google Chrome' \
-PDR_SMOKE_SHORT_ORIGIN=http://127.0.0.1:5174 \
-node frontend/scripts/browser-smoke.mjs
-```
+If Node cannot resolve `playwright`, set `PDR_PLAYWRIGHT_MODULE` to the absolute path of the Playwright module entry point in an existing installation. The scripts use Playwright's installed Chromium by default; set `PDR_CHROME_PATH` only to use a different local browser executable.
 
 At 1280×900 and 390×844, the smoke checks exercise Home/menu and Escape focus return; starting a guest exam; selection versus submission; a failed answer preserving the selected choice and unsure flag; retry with immediate feedback and response locking; text-only, wide, tall/long-copy, and paired illustrations; image enlargement and focus return; footer clearance; on-demand grid, skipping and last-position return to outstanding questions; reload and Home resume; browser back/forward; third-mistake result; ordered wrong/unsure review; direct review refresh; abandonment/cancel; and empty review. They assert no horizontal overflow and verify that the HTTP-only guest cookie is not in browser storage. Session storage contains only position/skip hints and is cleared on termination.
 
