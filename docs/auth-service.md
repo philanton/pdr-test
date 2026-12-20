@@ -13,6 +13,11 @@ guest credential only when app needs one. `ResolveSession` proves a credential
 without renewing it; `RevokeSession` retires only that credential and is safe to
 repeat. Store values are internal data, without HTTP or SQL concerns.
 
+`Identities` reads only safe provider/display-email views for an app-proven
+account. App's linking entry points require a live account before entering the
+link flow. See the [application boundary](app-service.md) for shared guest locking,
+transaction outcomes, import and post-commit credential/delivery ordering.
+
 An **error requires rollback**, even if auth already wrote something. A result
 with `Decision.Rejection` and no error is an expected rejection: **commit it** so
 wrong guesses, invalidation, or successful code consumption persist. Failed

@@ -6,8 +6,9 @@ import (
 	random "math/rand/v2"
 )
 
-// Service owns trainer use cases. Each store argument MUST be bound to the
-// caller's transaction. The application begins/commits/rolls back that
+// Service owns trainer use cases. Stores for locking or multi-query operations
+// MUST be bound to the caller's transaction; the immutable Question read can use
+// a pool-backed store. The application's storage begins/commits/rolls back that
 // transaction, including rolling back on any error, and composes other domains
 // there. Trainer never begins or commits transactions. Results become accepted
 // responses only after the caller successfully commits.

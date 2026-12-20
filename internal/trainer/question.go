@@ -6,10 +6,33 @@
 package trainer
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"time"
 )
+
+type QuestionStore interface {
+	QuestionVersion(context.Context, string) (QuestionData, error)
+}
+
+// Question reads immutable content without a transaction or solution disclosure.
+func (s Service) Question(ctx context.Context, store QuestionStore, questionID string) (QuestionView, error) {
+	if questionID == "" {
+		return QuestionView{}, fmt.Errorf("question ID: must be supplied: %w", ErrInvalid)
+	}
+	question, err := store.QuestionVersion(ctx, questionID)
+	if err != nil {
+		return QuestionView{}, fmt.Errorf("read question: %w", err)
+	}
+	if question.Question.ID != questionID {
+		return QuestionView{}, fmt.Errorf("stored question mismatch: %w", ErrInvalidState)
+	}
+	if err := validateQuestionData(question); err != nil {
+		return QuestionView{}, fmt.Errorf("stored question: %w: %v", ErrInvalidState, err)
+	}
+	return questionView(question), nil
+}
 
 var (
 	ErrInvalid  = errors.New("invalid trainer input")

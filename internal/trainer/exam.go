@@ -185,6 +185,8 @@ type ExamStore interface {
 // ExamStartStore serializes starts even when no active exam exists. LockOwner
 // must lock an existing owner resource; LockActiveExam also locks any returned
 // unfinished exam. ErrNotFound from LockActiveExam means there is none.
+// For guests, LockOwner must share auth's session-row lock, retained through
+// commit even when auth retired that guest credential in the same transaction.
 type ExamStartStore interface {
 	LockOwner(context.Context, Owner) error
 	LockActiveExam(context.Context, Owner) (ExamSnapshot, error)

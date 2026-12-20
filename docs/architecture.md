@@ -10,6 +10,12 @@ The frontend and Go backend build and deploy separately but share one browser or
 
 `internal/trainer` owns trainer operations, including loading/locking owned data, restoring validated domain state, applying rules and deciding what to save. `internal/app` composes trainer and authentication operations inside one transaction and passes transaction-bound storage handles; it does not assemble exam aggregates or decide trainer writes. `internal/postgres` implements trainer-owned storage interfaces, and HTTP maps commands and safe results. Trainer does not begin or commit transactions. See the [trainer service boundary](trainer-service.md) for the implemented operations and persistence contracts.
 
+The implemented [application boundary](app-service.md) accepts one app-owned
+storage dependency with pool-backed independent reads and one `WithinTx` callback
+supplying a single transaction-bound store. Auth and trainer keep their own narrow
+consumer interfaces. PostgreSQL owns transaction lifecycle; simple immutable
+question reads do not open an explicit transaction.
+
 ## Question bank
 
 Use the prepared, locally available question, answer and image set associated with [HSC's official source](https://hsc.gov.ua/index/poslugi/vidacha-posvidchennya-vodiya/pitannya-ta-ispit-z-pdr/) dated **2025-10-29** (Order No. 225). No PDF parsing or automated sync in v1. Add future releases alongside older ones, never overwriting historical questions, options, solutions or assets. Activate a validated bank atomically once its assets are available; new exams use the active version and existing exams keep their original ticket. Practice history and progress reference the exact question version. In v1, guests and signed-in learners use the latest activated bank for new work, with no automatic progress carryover. A later Account setting can let signed-in learners select a supported edition for new exams, topic practice and progress views. Guests will continue to use the latest activated bank. Changing the setting will not switch an in-progress exam or rewrite history. No account preference or version-selection API is needed in v1.
