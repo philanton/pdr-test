@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"time"
 
 	"github.com/philanton/pdr-test/internal/auth"
 	"github.com/philanton/pdr-test/internal/trainer"
@@ -25,8 +26,9 @@ type Session struct {
 // SessionResult keeps the cookie credential separate from the public view.
 // A nonempty credential is returned only after successful commit.
 type SessionResult struct {
-	Session    Session
-	Credential string
+	Session             Session
+	Credential          string
+	CredentialExpiresAt time.Time
 }
 
 func (s *Service) GetSession(ctx context.Context, credential string) (Session, error) {

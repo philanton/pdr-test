@@ -90,6 +90,13 @@ type transaction struct {
 var _ app.Store = (*database)(nil)
 var _ app.TxStore = (*transaction)(nil)
 
+func (tx *transaction) ImageMetadata(ctx context.Context, id string) (trainer.ImageMetadata, error) {
+	return trainer.ImageMetadata{}, trainer.ErrNotFound
+}
+func (tx *transaction) ExamHasImage(ctx context.Context, owner trainer.Owner, id string) (bool, error) {
+	return false, nil
+}
+
 func newDatabase() *database {
 	d := &database{now: epoch, catalog: trainer.Catalog{BankVersionID: "bank", Topics: []trainer.Topic{{ID: "topic", Number: 1, Title: "Synthetic"}}},
 		data: state{sessions: map[auth.Digest]auth.Session{}, challenges: map[auth.Flow]auth.Challenge{}, issuances: map[string][]time.Time{},

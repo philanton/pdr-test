@@ -81,6 +81,7 @@ func (s *Service) CompleteEmailSignIn(ctx context.Context, cmd auth.CompleteEmai
 			return err
 		}
 		result.Credential = completed.Credential
+		result.CredentialExpiresAt = completed.Session.ExpiresAt
 		return nil
 	})
 	if err != nil {

@@ -71,4 +71,13 @@ For ordinary sign-in, an exact verified provider/subject match takes precedence.
 
 **400** for malformed data or invalid/expired challenge, **401** if a signed-in route has no valid account session, **403** for an origin/CSRF violation, **404** for missing or inaccessible private resources, **409** for state/replay/link conflicts (including active guest exam for JSON sign-in endpoints), **429** for request/verification limits (include `Retry-After` when appropriate), **500** for unexpected failure and **503** for temporary unavailability. Redirect endpoints send safe internal outcome states rather than raw provider messages. Identity conflicts should use a generic “could not add this sign-in method” message that does not identify another account.
 
-Same-origin image delivery returns only authorized catalog assets through stable, immutable, versioned application URLs backed by object storage. The provider and final app URL pattern are intentionally open; there is no public operator-import endpoint in v1.
+`GET /images/{image_id}` returns the authorized PNG/JPEG stream through the same
+origin. Each image version has its own immutable UUID, used in Question image
+URLs as `/api/v1/images/{image_id}`. Current-bank images are accessible without an
+account. Historical images require a live guest/account credential whose owner
+has an exam referencing that image's question; an unrelated, expired or revoked
+credential grants no historical access. Unknown or inaccessible images return
+404 without exposing storage keys. Responses use `Cache-Control: private, no-store`
+and no shared authorization cache. The AWS SDK v2 S3-compatible adapter reads only
+catalog-selected keys; callers cannot select a bucket, key or provider URL. There
+is no public operator-import endpoint in v1.
