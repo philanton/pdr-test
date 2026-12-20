@@ -54,6 +54,16 @@ func NewHandler(creator itemCreator) *Handler {
 
 The inventory package similarly defines the small storage interface its operations consume. Startup passes concrete implementations to constructors; implementations satisfy interfaces implicitly. Test each side independently and use integration tests to verify real wiring where appropriate.
 
+## Transaction boundaries
+
+**Defaults:** When a use case needs an explicit transaction, put the boundary in the application layer (for example, `internal/app`). The application decides which operations must succeed or fail together. HTTP handlers and background workers call the same use cases rather than opening their own transactions. A simple operation does not need an extra application package or an explicit transaction just to follow this pattern.
+
+**Requirements:** The storage adapter owns begin, commit, and rollback. The application passes handles scoped to the same transaction to the participating packages through small, consumer-defined interfaces. Each package owns its own reads, locks, rules, and writes; the application coordinates operations rather than taking over their logic. Participating packages must not open a nested transaction or fall back to an unscoped store for work that must be atomic. Keep SQL and concrete transaction types in the storage adapter and pass the caller's context through to queries.
+
+Keep external side effects, such as sending email, outside the database transaction; a rollback cannot undo them. If an external action depends on committed data, perform it only after commit. If it must be reliably delivered despite process failures, design that guarantee explicitly (for example, with a transactional outbox).
+
+For example, an order use case can reserve stock through the inventory package and create the order through the orders package, using the same transaction. Each package carries out its own database operations. If either operation fails, neither change commits. Any confirmation email is sent after the commit.
+
 ## Naming and formatting
 
 **Requirements:** Follow standard Go naming and run `gofmt` on changed Go files. Use consistent initialisms, such as `HTTP`, `ID`, and `URL` (`userID`, `ServeHTTP`). Names must describe purpose.
@@ -84,7 +94,7 @@ Validation failures must explain what input is wrong and how to fix it, with fie
 
 ## Context, concurrency, and cleanup
 
-**Requirements:** Pass request context through business operations to every database query the request initiates and through other cancelable calls. Context is the first parameter where needed. Keep request context out of stored structs and do not replace it midway with `context.Background()`.
+**Requirements:** Pass request context through business operations to every database query the request initiates and through other cancelable calls. Put `ctx context.Context` first in every application or domain service operation, before storage handles and command arguments, and in any other function or interface method that takes a context. Constructors and pure helpers that do not perform cancelable work do not need a context. Keep request context out of stored structs and do not replace it midway with `context.Background()`.
 
 Set the overall timeout at the request boundary and arrange cancellation there. Its duration is project-specific; add a tighter timeout only for a clear reason. For example, inside an HTTP handler:
 
