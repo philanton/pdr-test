@@ -31,12 +31,21 @@ The application does not load or construct an `Exam`, call its pure transition i
 | `Topics` | Read the live catalog and batched account history; return ordered topics and question-count aggregates. |
 | `TopicQuestions` | Read one batch of submitted results for the topic; return its ordered compact manifest and counts, including unanswered questions. |
 | `TopicQuestion` | Return question content and its latest-result category, without the old selection or a solution. |
+| `Question` | Return immutable question content without a solution, using a pool-backed read without an explicit transaction. |
+| `FinishGuestSignIn` | Recheck effective guest status under the shared guest session lock; finalize overdue expiry and transfer ended exams only when app supplies a newly created account ID. |
+| `ExpireExams` | Claim one bounded batch through storage, recheck effective expiry and save terminal results in the supplied transaction. |
 
 V1 assumes one live bank edition. Versioned references/history and pinned exam tickets are retained, but no switching, cross-edition retry/progress policy, or account edition setting is implemented. Explicit edition selection must precede a second live edition.
 
 ## Storage contracts
 
 The consumer-owned interfaces are `ExamStore`, `ExamStartStore`, `ExamStatusStore`, `ProgressStore`, and `PracticeStore`. Each operation receives only the interface it consumes. They contain no SQL, database driver, or transaction management API. Adapters own SQL rows and translate them into trainer values.
+
+`QuestionStore`, `GuestImportStore` and `ExpiryStore` add the narrow immutable
+read, guest transfer and batch claim operations used by app. For guest owners,
+`LockOwner` shares auth's session-row lock and retains it through commit, including
+after rotation writes revocation. See the [app service boundary](app-service.md)
+for transaction outcomes and post-commit side effects.
 
 - `LockExam` enforces ownership and keeps the exam row locked until the application ends its transaction. Missing/inaccessible resources return `ErrNotFound`.
 - `LockOwner` serializes start/resume and status operations even when there is no unfinished exam. `LockActiveExam` also locks a returned exam. This supports the one-active-exam invariant without requiring a new database column.
