@@ -83,12 +83,19 @@ try {
   const retainedStyles = [];
   const equivalentPaintStyles = [];
   const identicalPngs = [];
+  const approvedGridDifferences = [];
   let comparedBoxes = 0;
   for (const width of ['desktop', 'mobile']) {
     for (const screen of screenNames) {
       const reference = measurements[`${width}-reference-${screen}`];
       const local = measurements[`${width}-local-${screen}`];
       for (const selector of Object.keys(reference).filter(selector => selector !== 'main h1')) {
+        // Approved follow-up replaces v13's blue answered cells and legend.
+        // Check the revised modal with exam-grid-smoke.mjs; retain the surrounding screen comparison.
+        if (screen === 'grid' && ['dialog', 'dialog .grid,dialog .question-grid', 'button,a.button,.menu a'].includes(selector)) {
+          approvedGridDifferences.push({ width, screen, selector, reason: 'Saved correctness colors, markers, current outline and expanded legend' });
+          continue;
+        }
         assert.equal(local[selector].length, reference[selector].length, `${width} ${screen}: ${selector} count`);
         const visualOrder = items => selector === 'button,a.button,.menu a' ? [...items].sort((a, b) => a.y - b.y || a.x - b.x) : items;
         const expectedItems = visualOrder(reference[selector]);
@@ -110,9 +117,9 @@ try {
       if (referencePng.equals(localPng)) identicalPngs.push(`${width}-${screen}`);
     }
   }
-  const comparison = { comparedStates: screenNames.length * 2, comparedBoxes, geometryFailures, retainedStyles, equivalentPaintStyles, identicalPngs };
+  const comparison = { comparedStates: screenNames.length * 2, comparedBoxes, geometryFailures, retainedStyles, equivalentPaintStyles, approvedGridDifferences, identicalPngs };
   await writeFile(`${output}/comparison.json`, JSON.stringify(comparison, null, 2));
   assert.equal(geometryFailures.length, 0, `Matched boxes and styles must agree within 0.1 CSS px: ${JSON.stringify(geometryFailures.slice(0, 5))}`);
-  console.log(`PASS visual geometry: ${comparedBoxes} matched boxes across ${screenNames.length * 2} states; ${identicalPngs.length} identical PNG pairs; only documented green/red feedback style overrides`);
+  console.log(`PASS visual geometry: ${comparedBoxes} matched boxes across ${screenNames.length * 2} states; ${identicalPngs.length} identical PNG pairs; documented feedback and exam-grid differences retained`);
 
 } finally { await browser.close(); }

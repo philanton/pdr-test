@@ -243,13 +243,16 @@ export function ExamScreen() {
       <button className="danger quiet abandon-link" disabled={busy || expired} onClick={() => setAbandon(true)}>Перервати іспит</button>
       {grid && <Modal title="Усі запитання" sheet close={() => setGrid(false)}>
         <p className="muted">Відповіді: {exam.answered_count} із {exam.total_questions}</p>
-        <div className="question-grid">
-          {exam.slots.map(slot => <button key={slot.attempt_id} aria-current={position === slot.position ? 'step' : undefined} aria-label={`Запитання ${slot.position}: ${slot.feedback ? 'відповідь збережено' : skipped.includes(slot.position) ? 'пропущено' : 'без відповіді'}`} className={`${slot.feedback ? 'answered' : skipped.includes(slot.position) ? 'skipped' : ''} ${position === slot.position ? 'current' : ''}`} onClick={() => move(slot.position)}>
+        <div className="question-grid exam-grid">
+          {exam.slots.map(slot => {
+            const state = slot.feedback ? slot.feedback.correct ? 0 : 3 : undefined;
+            const label = slot.feedback ? slot.feedback.correct ? 'правильно' : 'неправильно' : skipped.includes(slot.position) ? 'пропущено' : 'без відповіді';
+            return <button key={slot.attempt_id} data-state={state} aria-current={position === slot.position ? 'step' : undefined} aria-label={`Запитання ${slot.position}: ${label}`} className={`${state !== undefined ? `status-${state}` : skipped.includes(slot.position) ? 'skipped' : ''} ${position === slot.position ? 'current' : ''}`} onClick={() => move(slot.position)}>
             {slot.position}
-            {(slot.feedback || skipped.includes(slot.position)) && <span className="grid-mark" aria-hidden="true">{slot.feedback ? '✓' : '•'}</span>}
-          </button>)}
+            {(slot.feedback || skipped.includes(slot.position)) && <span className="grid-mark" aria-hidden="true">{slot.feedback ? slot.feedback.correct ? '✓' : '×' : '•'}</span>}
+          </button>; })}
         </div>
-        <p className="note grid-legend">{'✓ Є відповідь \u00a0 • Пропущено'}</p>
+        <p className="note grid-legend">{'✓ Правильно \u00a0 × Неправильно \u00a0 • Пропущено. Без позначки — без відповіді.'}</p>
         {skipped.length > 0 && <button className="primary full-width" onClick={() => move(skipped[0])}>До пропущеного №{skipped[0]}</button>}
       </Modal>}
       {abandon && <Modal title="Перервати іспит?" showClose={false} close={() => {

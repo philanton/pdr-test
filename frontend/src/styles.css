@@ -477,9 +477,6 @@ dialog.image-dialog {
   background:var(--canvas);
   font-variant-numeric:tabular-nums;
 }
-.question-grid .answered {
-  background:var(--pale);
-}
 .question-grid .skipped {
   background:var(--gold);
   color:#5c400a;
@@ -922,9 +919,9 @@ button:disabled {
 .status-1{--status-bg:#fff2be;--status-border:#dcc064;--status-text:#634800}
 .status-2{--status-bg:#ffebd8;--status-border:#e6a371;--status-text:#7a360b}
 .status-3{--status-bg:#fae5e5;--status-border:#dc9393;--status-text:#842b2b}
-.practice-grid button[data-state]{background:var(--status-bg,#fff);color:var(--status-text,var(--ink));border-color:var(--status-border,var(--line));position:relative}
-.practice-grid button[aria-current=step]{outline:2px solid var(--blue);outline-offset:1px}
-.practice-grid button:focus-visible{outline:2px solid var(--blue2);outline-offset:3px}
+.question-grid button[data-state]{background:var(--status-bg,#fff);color:var(--status-text,var(--ink));border-color:var(--status-border,var(--line));position:relative}
+.question-grid button[aria-current=step]{outline:2px solid var(--blue);outline-offset:1px}
+.question-grid button:focus-visible{outline:2px solid var(--blue2);outline-offset:3px}
 .practice-grid .grid-mark{font-size:.72rem}
 
 .topic-row button[data-topic]:hover{background:#f5f9ff}
