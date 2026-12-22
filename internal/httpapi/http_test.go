@@ -544,3 +544,73 @@ func TestRouterPreservesImageAbortAndClosesStream(t *testing.T) {
 	}()
 	serve(h, request(f, "GET", "/api/v1/images/"+bankID, ""))
 }
+
+func TestPublicReadRoutesKeepHEADStatusAndHeaders(t *testing.T) {
+	for _, path := range []string{
+		"/api/v1/session",
+		"/api/v1/exams/" + examID,
+		"/api/v1/exams/" + examID + "/review",
+		"/api/v1/topics",
+		"/api/v1/topics/" + topicID + "/questions",
+		"/api/v1/topics/" + topicID + "/questions/" + questionID,
+		"/api/v1/me/identities",
+		"/api/v1/images/" + bankID,
+	} {
+		t.Run(path, func(t *testing.T) {
+			h, f := fixture(t)
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				f.wantContext = r.Context()
+				h.ServeHTTP(w, r)
+			}))
+			defer server.Close()
+			var getHeaders http.Header
+			for _, method := range []string{http.MethodGet, http.MethodHead} {
+				r, err := http.NewRequest(method, server.URL+path, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				r.AddCookie(&http.Cookie{Name: "__Host-pdr_session", Value: "incoming-credential"})
+				response, err := server.Client().Do(r)
+				if err != nil {
+					t.Fatal(err)
+				}
+				body, err := io.ReadAll(response.Body)
+				response.Body.Close()
+				if err != nil {
+					t.Fatal(err)
+				}
+				if response.StatusCode != 200 {
+					t.Fatalf("%s status=%d", method, response.StatusCode)
+				}
+				if method == http.MethodGet {
+					getHeaders = response.Header
+					if len(body) == 0 {
+						t.Fatal("GET lost response body")
+					}
+					continue
+				}
+				if len(body) != 0 {
+					t.Fatal("HEAD returned a body")
+				}
+				for _, name := range []string{"Content-Type", "Cache-Control", "X-Content-Type-Options", "Cross-Origin-Resource-Policy"} {
+					if response.Header.Get(name) != getHeaders.Get(name) {
+						t.Fatalf("HEAD changed %s", name)
+					}
+				}
+			}
+		})
+	}
+}
+
+func TestPublicHandlerPreservesCanceledRequestContext(t *testing.T) {
+	h, f := fixture(t)
+	r := request(f, http.MethodGet, "/api/v1/exams/"+examID, "")
+	ctx, cancel := context.WithCancel(r.Context())
+	cancel()
+	r = r.WithContext(ctx)
+	f.wantContext = ctx
+	w := serve(h, r)
+	if w.Code != 503 || len(f.calls) != 1 || f.reports != 0 {
+		t.Fatalf("canceled request changed: status=%d calls=%v reports=%d", w.Code, f.calls, f.reports)
+	}
+}

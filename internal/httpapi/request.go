@@ -10,6 +10,8 @@ import (
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/gin-gonic/gin"
 )
 
 const (
@@ -46,84 +48,86 @@ func cookieValue(r *http.Request, name string) string {
 	return value
 }
 
-func (h *handler) setCookie(w http.ResponseWriter, name, value string, expires time.Time) {
+func (h *handler) setCookie(c *gin.Context, name, value string, expires time.Time) {
 	seconds := int(expires.Sub(h.now()) / time.Second)
 	if seconds < 1 {
 		seconds = 1
 	}
-	http.SetCookie(w, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires.UTC(), MaxAge: seconds})
+	http.SetCookie(c.Writer, &http.Cookie{Name: name, Value: value, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: expires.UTC(), MaxAge: seconds})
 }
 
-func clearCookie(w http.ResponseWriter, name string) {
-	http.SetCookie(w, &http.Cookie{Name: name, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: time.Unix(1, 0).UTC(), MaxAge: -1})
+func clearCookie(c *gin.Context, name string) {
+	http.SetCookie(c.Writer, &http.Cookie{Name: name, Path: "/", Secure: true, HttpOnly: true, SameSite: http.SameSiteLaxMode, Expires: time.Unix(1, 0).UTC(), MaxAge: -1})
 }
 
-func readJSON(w http.ResponseWriter, r *http.Request, target any) bool {
+func readJSON(c *gin.Context, target any) bool {
+	r := c.Request
 	if r.Body == nil {
-		writeError(w, 400, "Supply a JSON object.", nil)
+		writeError(c, 400, "Supply a JSON object.", nil)
 		return false
 	}
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || contentType != "application/json" {
-		writeError(w, 400, "Supply a JSON object with Content-Type: application/json.", nil)
+		writeError(c, 400, "Supply a JSON object with Content-Type: application/json.", nil)
 		return false
 	}
-	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	decoder := json.NewDecoder(http.MaxBytesReader(c.Writer, r.Body, maxBodyBytes))
 	// Decode fields separately to reject duplicate top-level keys as well as
 	// unknown keys. All v1 write payloads are flat objects with scalar values.
 	first, err := decoder.Token()
 	if err != nil || first != json.Delim('{') {
-		writeError(w, 400, "Supply a valid JSON object.", nil)
+		writeError(c, 400, "Supply a valid JSON object.", nil)
 		return false
 	}
 	fields := map[string]json.RawMessage{}
 	for decoder.More() {
 		key, err := decoder.Token()
 		if err != nil {
-			writeError(w, 400, "Supply a valid JSON object.", nil)
+			writeError(c, 400, "Supply a valid JSON object.", nil)
 			return false
 		}
 		name, ok := key.(string)
 		if !ok {
-			writeError(w, 400, "Supply a valid JSON object.", nil)
+			writeError(c, 400, "Supply a valid JSON object.", nil)
 			return false
 		}
 		if _, exists := fields[name]; exists {
-			writeError(w, 400, "Do not repeat JSON fields.", map[string]string{name: "Supply the field only once."})
+			writeError(c, 400, "Do not repeat JSON fields.", map[string]string{name: "Supply the field only once."})
 			return false
 		}
 		var value json.RawMessage
 		if err := decoder.Decode(&value); err != nil {
-			writeError(w, 400, "Supply a valid JSON object.", nil)
+			writeError(c, 400, "Supply a valid JSON object.", nil)
 			return false
 		}
 		fields[name] = value
 	}
 	if _, err := decoder.Token(); err != nil {
-		writeError(w, 400, "Supply a valid JSON object.", nil)
+		writeError(c, 400, "Supply a valid JSON object.", nil)
 		return false
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
-		writeError(w, 400, "Supply only one JSON object.", nil)
+		writeError(c, 400, "Supply only one JSON object.", nil)
 		return false
 	}
 	data, _ := json.Marshal(fields)
 	strict := json.NewDecoder(strings.NewReader(string(data)))
 	strict.DisallowUnknownFields()
 	if err := strict.Decode(target); err != nil {
-		writeError(w, 400, "Check JSON field names and value types.", nil)
+		writeError(c, 400, "Check JSON field names and value types.", nil)
 		return false
 	}
 	return true
 }
 
-func emptyBody(w http.ResponseWriter, r *http.Request) bool {
+func emptyBody(c *gin.Context) bool {
+	r := c.Request
 	if r.Body == nil {
 		return true
 	}
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
+	data, err := io.ReadAll(http.MaxBytesReader(c.Writer, r.Body, maxBodyBytes))
 	if err != nil || len(strings.TrimSpace(string(data))) != 0 {
-		writeError(w, 400, "This request requires an empty body.", nil)
+		writeError(c, 400, "This request requires an empty body.", nil)
 		return false
 	}
 	return true
@@ -139,16 +143,16 @@ func uuid(value string) (string, error) {
 	return strings.ToLower(value), nil
 }
 
-func pathID(w http.ResponseWriter, r *http.Request, name string) (string, bool) {
-	id, err := uuid(r.PathValue(name))
+func pathID(c *gin.Context, name string) (string, bool) {
+	id, err := uuid(c.Param(name))
 	if err != nil {
-		writeError(w, 400, "Check the identifier.", map[string]string{name: "Supply a UUID."})
+		writeError(c, 400, "Check the identifier.", map[string]string{name: "Supply a UUID."})
 		return "", false
 	}
 	return id, true
 }
 
-func validAnswer(w http.ResponseWriter, position *int, unsure *bool) bool {
+func validAnswer(c *gin.Context, position *int, unsure *bool) bool {
 	fields := map[string]string{}
 	if position == nil || *position < 1 || *position > 5 {
 		fields["answer_position"] = "Select an answer position from 1 to 5."
@@ -157,7 +161,7 @@ func validAnswer(w http.ResponseWriter, position *int, unsure *bool) bool {
 		fields["unsure"] = "Supply true or false."
 	}
 	if len(fields) != 0 {
-		writeError(w, 400, "Check the answer.", fields)
+		writeError(c, 400, "Check the answer.", fields)
 		return false
 	}
 	return true

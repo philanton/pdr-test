@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
 	"github.com/philanton/pdr-test/internal/app"
 )
 
@@ -44,13 +45,15 @@ func TestImageTranslationClosesStreamAndHidesObjectErrors(t *testing.T) {
 	}{{"png", "image/png", nil, 200}, {"jpeg", "image/jpeg", nil, 200}, {"missing", "image/png", app.ErrObjectNotFound, 404}, {"unsafe-type", "image/svg+xml", nil, 500}, {"storage-error", "image/png", errors.New("private bucket detail"), 500}} {
 		t.Run(test.name, func(t *testing.T) {
 			r := httptest.NewRequest("GET", "http://app/", nil)
-			r.SetPathValue("image_id", "11111111-1111-4111-8111-111111111111")
 			r.AddCookie(&http.Cookie{Name: sessionCookie, Value: "opaque"})
 			body := &trackedBody{Reader: strings.NewReader("png")}
 			reports := 0
 			h := &handler{services: Services{Images: imageFake{t: t, ctx: r.Context(), body: body, err: test.err, contentType: test.contentType}, ReportError: func(context.Context, error) { reports++ }}}
 			w := httptest.NewRecorder()
-			h.image(w, r)
+			c, _ := gin.CreateTestContext(w)
+			c.Request = r
+			c.Params = gin.Params{{Key: "image_id", Value: "11111111-1111-4111-8111-111111111111"}}
+			h.image(c)
 			if w.Code != test.status {
 				t.Fatalf("image status=%d", w.Code)
 			}
@@ -75,7 +78,6 @@ type brokenReader struct{}
 func (brokenReader) Read([]byte) (int, error) { return 0, errors.New("broken image stream") }
 func TestBrokenImageStreamAbortsAndCloses(t *testing.T) {
 	r := httptest.NewRequest("GET", "http://app/", nil)
-	r.SetPathValue("image_id", "11111111-1111-4111-8111-111111111111")
 	r.AddCookie(&http.Cookie{Name: sessionCookie, Value: "opaque"})
 	body := &trackedBody{Reader: brokenReader{}}
 	h := &handler{services: Services{Images: imageFake{t: t, ctx: r.Context(), body: body, contentType: "image/png"}, ReportError: func(context.Context, error) {}}}
@@ -84,5 +86,8 @@ func TestBrokenImageStreamAbortsAndCloses(t *testing.T) {
 			t.Fatal("broken image response did not abort/close")
 		}
 	}()
-	h.image(httptest.NewRecorder(), r)
+	c, _ := gin.CreateTestContext(httptest.NewRecorder())
+	c.Request = r
+	c.Params = gin.Params{{Key: "image_id", Value: "11111111-1111-4111-8111-111111111111"}}
+	h.image(c)
 }

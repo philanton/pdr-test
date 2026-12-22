@@ -79,7 +79,7 @@ func New(origin string, services Services) (http.Handler, error) {
 		c.Header("Cache-Control", "private, no-store")
 		c.Header("X-Content-Type-Options", "nosniff")
 		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && !h.sameOrigin(c.Request) {
-			writeError(c.Writer, 403, "Request must originate from the configured app origin.", nil)
+			writeError(c, 403, "Request must originate from the configured app origin.", nil)
 			c.Abort()
 			return
 		}
@@ -90,43 +90,39 @@ func New(origin string, services Services) (http.Handler, error) {
 				}
 				h.services.ReportError(c.Request.Context(), fmt.Errorf("HTTP handler panic"))
 				if !c.Writer.Written() {
-					writeError(c.Writer, 500, "Request failed. Please try again.", nil)
+					writeError(c, 500, "Request failed. Please try again.", nil)
 				}
 				c.Abort()
 			}
 		}()
 		c.Next()
 	})
-	router.NoRoute(func(c *gin.Context) { writeError(c.Writer, 404, "Not found.", nil) })
-	router.NoMethod(func(c *gin.Context) { writeError(c.Writer, 405, "Request method is not supported.", nil) })
-	bind := func(method, path string, fn http.HandlerFunc) {
-		route := func(c *gin.Context) {
-			for _, param := range c.Params {
-				c.Request.SetPathValue(param.Key, param.Value)
-			}
-			fn(c.Writer, c.Request)
-		}
-		router.Handle(method, path, route)
-		if method == http.MethodGet {
-			router.HEAD(path, route)
-		}
-	}
-	bind("GET", "/api/v1/images/:image_id", h.image)
-	bind("GET", "/api/v1/session", h.getSession)
-	bind("POST", "/api/v1/exams", h.startExam)
-	bind("GET", "/api/v1/exams/:exam_id", h.getExam)
-	bind("PUT", "/api/v1/exams/:exam_id/answers/:attempt_id", h.answerExam)
-	bind("POST", "/api/v1/exams/:exam_id/abandon", h.abandonExam)
-	bind("GET", "/api/v1/exams/:exam_id/review", h.reviewExam)
-	bind("GET", "/api/v1/topics", h.topics)
-	bind("GET", "/api/v1/topics/:topic_id/questions", h.topicQuestions)
-	bind("GET", "/api/v1/topics/:topic_id/questions/:question_id", h.topicQuestion)
-	bind("POST", "/api/v1/practice/answers", h.answerPractice)
-	bind("POST", "/api/v1/auth/email/code", h.issueSignIn)
-	bind("POST", "/api/v1/auth/email/verify", h.verifySignIn)
-	bind("GET", "/api/v1/me/identities", h.identities)
-	bind("POST", "/api/v1/me/identities/email/code", h.issueLink)
-	bind("POST", "/api/v1/me/identities/email/verify", h.verifyLink)
-	bind("POST", "/api/v1/auth/logout", h.logout)
+	router.NoRoute(func(c *gin.Context) { writeError(c, 404, "Not found.", nil) })
+	router.NoMethod(func(c *gin.Context) { writeError(c, 405, "Request method is not supported.", nil) })
+	router.GET("/api/v1/images/:image_id", h.image)
+	router.HEAD("/api/v1/images/:image_id", h.image)
+	router.GET("/api/v1/session", h.getSession)
+	router.HEAD("/api/v1/session", h.getSession)
+	router.POST("/api/v1/exams", h.startExam)
+	router.GET("/api/v1/exams/:exam_id", h.getExam)
+	router.HEAD("/api/v1/exams/:exam_id", h.getExam)
+	router.PUT("/api/v1/exams/:exam_id/answers/:attempt_id", h.answerExam)
+	router.POST("/api/v1/exams/:exam_id/abandon", h.abandonExam)
+	router.GET("/api/v1/exams/:exam_id/review", h.reviewExam)
+	router.HEAD("/api/v1/exams/:exam_id/review", h.reviewExam)
+	router.GET("/api/v1/topics", h.topics)
+	router.HEAD("/api/v1/topics", h.topics)
+	router.GET("/api/v1/topics/:topic_id/questions", h.topicQuestions)
+	router.HEAD("/api/v1/topics/:topic_id/questions", h.topicQuestions)
+	router.GET("/api/v1/topics/:topic_id/questions/:question_id", h.topicQuestion)
+	router.HEAD("/api/v1/topics/:topic_id/questions/:question_id", h.topicQuestion)
+	router.POST("/api/v1/practice/answers", h.answerPractice)
+	router.POST("/api/v1/auth/email/code", h.issueSignIn)
+	router.POST("/api/v1/auth/email/verify", h.verifySignIn)
+	router.GET("/api/v1/me/identities", h.identities)
+	router.HEAD("/api/v1/me/identities", h.identities)
+	router.POST("/api/v1/me/identities/email/code", h.issueLink)
+	router.POST("/api/v1/me/identities/email/verify", h.verifyLink)
+	router.POST("/api/v1/auth/logout", h.logout)
 	return router, nil
 }

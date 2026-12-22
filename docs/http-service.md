@@ -6,6 +6,14 @@ interfaces satisfied by `app.Service`. Runtime #17 supplies those consumers, the
 exact app origin and an error-reporting callback; transport chooses no logging
 framework and starts no server, database pool or sweep worker.
 
+Routes register native `func(c *gin.Context)` handlers directly. Path identifiers
+come from `c.Param`; explicit DTOs are rendered with `c.JSON`, while authorized
+images stream through `c.Writer`. GET routes have explicit HEAD registrations.
+`New` returns `http.Handler` so callers remain independent of Gin. Only this
+transport package imports Gin, and application calls always receive
+`c.Request.Context()`. Strict JSON decoding and cookie construction retain their
+existing limits and security attributes.
+
 The Markdown [HTTP contract](http-api.md) is the checked-in wire specification;
 there is no separate checked-in OpenAPI file. Google routes are not registered.
 Each application result is translated into an explicit DTO with snake_case
