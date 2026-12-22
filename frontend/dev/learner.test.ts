@@ -52,7 +52,7 @@ describe('email and account mock contract', () => {
         expect((await a.call('/topics')).status).toBe(401); expect((await a.call('/session')).body.kind).toBe('signed_out');
         const api=createMockApi({deliver:()=>{throw new Error('Mailbox unavailable');}});
         const response=await api(new Request('http://localhost/api/v1/auth/email/code',{method:'POST',headers:{origin:'http://localhost'},body:JSON.stringify({email:'delivery@example.test'})}));
-        expect(response.status).toBe(503); expect(await response.json()).toEqual({message:'Не вдалося надіслати код. Спробуйте ще раз.'});
+        expect(response.status).toBe(503); expect(await response.json()).toEqual({message:'Code delivery temporarily unavailable.'});
     });
     it('gates sign-in both before delivery and at completion, including another tab starting a guest exam', async () => {
         const e = environment(), a = e.client();

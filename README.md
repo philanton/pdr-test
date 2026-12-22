@@ -22,6 +22,7 @@ The v1 design, architecture, and HTTP contract are documented. The app is not li
 | [Frontend standards](docs/frontend-standards.md) | Approved stack, state boundaries, and local learner preview commands. |
 | [HTTP API](docs/http-api.md) | Which requests the frontend makes and what the server returns. |
 | [PostgreSQL storage](docs/postgres-storage.md) | How to apply embedded migrations and run disposable database tests. |
+| [HTTP transport](docs/http-service.md) | How v1 handlers, image reads and isolated local delivery are wired and tested. |
 
 ## Frontend preview
 
@@ -57,7 +58,9 @@ for commit, storage and delivery contracts. `internal/app` coordinates use cases
 through one storage dependency and transaction-bound store. `internal/postgres`
 implements that boundary with pgx and embedded Goose migrations. See the
 [PostgreSQL guide](docs/postgres-storage.md) for the forward migration command and
-real database tests. HTTP handlers and runtime wiring are still follow-on work.
+real database tests. `internal/httpapi` implements the v1 transport, with an
+S3-compatible image adapter and a build-gated private local mailbox endpoint.
+Runtime startup, seed/upload wiring and sweep scheduling remain follow-on work.
 
 ## License and question bank
 

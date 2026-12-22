@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/philanton/pdr-test/internal/auth"
 	"github.com/philanton/pdr-test/internal/trainer"
@@ -10,7 +11,8 @@ import (
 
 type StartExamResult struct {
 	trainer.StartExamResult
-	Credential string // New guest cookie, only after commit.
+	Credential          string // New guest cookie, only after commit.
+	CredentialExpiresAt time.Time
 }
 
 func (s *Service) StartExam(ctx context.Context, credential string) (StartExamResult, error) {
@@ -26,6 +28,7 @@ func (s *Service) StartExam(ctx context.Context, credential string) (StartExamRe
 				return err
 			}
 			result.Credential = resolved.Credential
+			result.CredentialExpiresAt = resolved.Session.ExpiresAt
 		}
 		owner := trainer.Owner{GuestSessionID: resolved.Session.ID}
 		if resolved.Session.AccountID != "" {

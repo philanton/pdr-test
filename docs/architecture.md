@@ -16,6 +16,15 @@ supplying a single transaction-bound store. Auth and trainer keep their own narr
 consumer interfaces. PostgreSQL owns transaction lifecycle; simple immutable
 question reads do not open an explicit transaction.
 
+The [HTTP transport](http-service.md) uses Gin routing and middleware over `net/http` and explicit safe
+DTOs. Image reads use `/api/v1/images/{image_id}` with an immutable ID per version.
+Trainer permits current-bank assets and historical assets referenced by exams
+owned by the credential-proven guest/account; PostgreSQL supplies those metadata
+and ownership reads through the same transaction-bound store. App opens the
+S3-compatible AWS SDK v2 stream only after authorization commits. No caller bucket,
+key or provider URL is accepted, and image responses are private/no-store with no
+shared authorization cache. Runtime and seed/upload wiring remain separate work.
+
 ## Question bank
 
 Use the prepared, locally available question, answer and image set associated with [HSC's official source](https://hsc.gov.ua/index/poslugi/vidacha-posvidchennya-vodiya/pitannya-ta-ispit-z-pdr/) dated **2025-10-29** (Order No. 225). No PDF parsing or automated sync in v1. Add future releases alongside older ones, never overwriting historical questions, options, solutions or assets. Activate a validated bank atomically once its assets are available; new exams use the active version and existing exams keep their original ticket. Practice history and progress reference the exact question version. In v1, guests and signed-in learners use the latest activated bank for new work, with no automatic progress carryover. A later Account setting can let signed-in learners select a supported edition for new exams, topic practice and progress views. Guests will continue to use the latest activated bank. Changing the setting will not switch an in-progress exam or rewrite history. No account preference or version-selection API is needed in v1.
@@ -48,6 +57,18 @@ For progress, choose the latest submitted answer across account-owned exams (inc
 Use Google sign-in and passwordless email sign-in with a one-time code entered in the originating browser. After successful ordinary sign-in, always show signed-in Home, regardless of entry point. Identity linking returns to Account. Do not accept caller-provided return URLs. Google issues an ID token for the backend to verify; PDR Test does not issue a JWT for either sign-in method. The app issues a random opaque token in a host-only cookie (`Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`), storing only the token digest in PostgreSQL. Use a persistent cookie for signed-in sessions, with the cookie and server-side expiry aligned to 30 days from sign-in. Closing the tab does not end the session; expiry, revocation, logout or clearing site data end access. There is no idle timeout or automatic renewal in v1. A later change may renew a still-valid session on return and let inactive sessions expire; it must not revive an already expired session. Logout revokes the current account session, clears the app cookie, and returns the UI to guest Home; it does not revoke all devices, delete progress or unlink identities. For browser writes, require the exact configured app origin (scheme, host and port) from `Origin`, falling back to the origin of `Referer` only if `Origin` is absent. Reject missing, opaque or mismatched origins. Do not derive the expected origin from an untrusted request header. The Google callback is an explicit cross-origin top-level GET exception: validate the one-time state bound to the originating browser in addition to the provider checks below. A link callback also requires the initiating account session. Ordinary GETs do not accept user mutations; a result read may materialize an expiry already determined by the server deadline.
 
 For local development, use a distinct mock email sender with an ephemeral mailbox holding the latest unexpired delivered code per recipient. Never log codes or expose them in ordinary API responses. A private local test endpoint reads only this mailbox and never bypasses browser-bound verification. Startup must refuse the mock outside explicitly local mode. Only delivery is mocked; Compose uses PostgreSQL for authentication state. The production email transport is deferred. These decisions from [issue #13](https://github.com/philanton/pdr-test/issues/13) supersede the earlier process-log and in-memory-challenge approach. See the [auth service boundary](auth-service.md).
+
+The implemented retrieval boundary is `internal/localtestserver`, compiled only
+with the explicit `pdr_local` build tag and enabled only with local-mode opt-in.
+It opens a separate numeric loopback listener for `GET /_local/email-code?email=…`;
+the normal build always refuses to open it, even with local settings supplied.
+The handler checks the actual local socket and loopback peer, cannot be mounted
+on a different listener, and returns only the latest unexpired delivered code
+with `Cache-Control: no-store`. It issues no authentication cookie and registers
+no application routes. The public `/api/v1` router has no mailbox endpoint in
+either build. Runtime #17 owns serving/shutdown; no frontend proxy or published
+host port may expose this private listener. Verification still uses the normal
+browser-bound challenge flow and real database state.
 
 Both methods use short-lived, browser-bound pending state, with single-use verification. Email codes are valid for 10 minutes after issuance; allow resend after 60 seconds. A successful resend invalidates the previous code for that flow. Apply the same timing to sign-in and identity linking. Invalidate a code after five wrong guesses. Allow at most five issuances per normalized email in a rolling hour across browsers and purposes; serialize the budget check and issuance, and retain budget history independently of challenge consumption or invalidation. Commit failed-guess updates even when verification rejects. Google verifies the callback state, nonce, PKCE and ID token. Do not retain pending state as login history; retain only the challenge/budget state needed for cooldown and the rolling-hour limit. Use PostgreSQL for pending flows in all environments, including local Compose. Both flows distinguish ordinary sign-in from adding a method. For linking, store a link intent bound to the initiating authenticated account and session, and require that same live session when completing verification. Never turn a link callback into a sign-in to another account, silently merge by matching emails, or allow a revoked session to complete a link. Cancel or verification failure does not change the account.
 

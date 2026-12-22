@@ -40,6 +40,7 @@ type TxStore interface {
 	trainer.PracticeStore
 	trainer.GuestImportStore
 	trainer.ExpiryStore
+	trainer.ImageStore
 }
 
 type Service struct {

@@ -3,8 +3,9 @@ import { Link, useLocation } from 'react-router';
 import type { Feedback, Image, Question } from './api';
 import { useSession } from './session';
 import car from '../../assets/logo.svg';
+import { errorText } from './errors';
+export { errorText } from './errors';
 const letters = ['А', 'Б', 'В', 'Г', 'Д'];
-export const errorText = (e: unknown) => e instanceof Error ? e.message : 'Не вдалося завантажити дані. Спробуйте ще раз.';
 export function ErrorNotice({ message, retry }: {
   message: string;
   retry?: () => void;
