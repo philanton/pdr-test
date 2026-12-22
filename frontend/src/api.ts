@@ -1,3 +1,5 @@
+import { ApiError } from './errors';
+export { ApiError } from './errors';
 export type Image = {
     id: string;
     url: string;
@@ -56,9 +58,6 @@ export type Review = {
         feedback: Feedback;
     }[];
 };
-export class ApiError extends Error {
-    constructor(message: string, public status: number, public exam?: ExamSummary) { super(message); }
-}
 let privateEpoch = 0;
 export function invalidatePrivateRequests() { privateEpoch++; }
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
@@ -72,7 +71,7 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
         });
     }
     catch {
-        throw new ApiError('Немає зв’язку із сервером. Перевірте підключення та спробуйте ще раз.', 0);
+        throw new ApiError(0);
     }
     if (response.status === 204 && response.ok)
         return undefined as T;
@@ -80,9 +79,9 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
     if (response.status === 401 && epoch === privateEpoch && typeof window !== 'undefined')
         window.dispatchEvent(new Event('pdr-session-expired'));
     if (!response.ok)
-        throw new ApiError(data?.message || 'Не вдалося виконати запит. Спробуйте ще раз.', response.status, data?.exam);
+        throw new ApiError(response.status, data?.exam, path, data?.fields);
     if (data === null)
-        throw new ApiError('Сервер повернув порожню відповідь. Спробуйте ще раз.', 502);
+        throw new ApiError(502);
     return data as T;
 }
 export const getExam = (id: string) => request<Exam>(`/exams/${encodeURIComponent(id)}`);

@@ -35,6 +35,9 @@ type fake struct {
 	t              *testing.T
 	wantContext    context.Context
 	err            error
+	panicValue     any
+	imageBody      io.ReadCloser
+	reportedError  error
 	decision       auth.Decision
 	calls          []string
 	reports        int
@@ -57,6 +60,9 @@ func (f *fake) call(ctx context.Context, name, credential string) error {
 		f.t.Fatalf("credential was not forwarded for %s", name)
 	}
 	f.calls = append(f.calls, name)
+	if f.panicValue != nil {
+		panic(f.panicValue)
+	}
 	if err := ctx.Err(); err != nil {
 		return err
 	}
@@ -66,7 +72,11 @@ func (f *fake) question() trainer.QuestionView {
 	return trainer.QuestionView{ID: questionID, Position: 1, Content: trainer.QuestionContent{Prompt: "Synthetic question", Images: []trainer.QuestionImage{{ID: bankID, Position: 1}}, Options: []trainer.AnswerOption{{Position: 1, Text: "First"}, {Position: 2, Text: "Second"}}}}
 }
 func (f *fake) OpenImage(ctx context.Context, c, id string) (app.Image, error) {
-	return app.Image{Object: app.Object{Body: io.NopCloser(strings.NewReader("png")), Size: 3}, ContentType: "image/png"}, f.call(ctx, "image", c)
+	body := f.imageBody
+	if body == nil {
+		body = io.NopCloser(strings.NewReader("png"))
+	}
+	return app.Image{Object: app.Object{Body: body, Size: 3}, ContentType: "image/png"}, f.call(ctx, "image", c)
 }
 func (f *fake) summary() trainer.ExamSummary {
 	return trainer.ExamSummary{ID: examID, State: trainer.ExamActive, StartedAt: f.now, DeadlineAt: f.now.Add(trainer.ExamDuration), ServerTime: f.now, TotalQuestions: 20}
@@ -152,6 +162,7 @@ func fixture(t *testing.T) (http.Handler, *fake) {
 			t.Fatal("report context replaced")
 		}
 		f.reports++
+		f.reportedError = err
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -476,4 +487,60 @@ func TestPublicRouterHasNoGoogleOrPrivateMailboxEvenWithLocalSettings(t *testing
 	if w.Code != 405 || !strings.Contains(w.Header().Get("Allow"), "GET") {
 		t.Fatal("known route method mismatch lacks JSON 405/Allow")
 	}
+}
+
+func TestAPIErrorMessagesAndHintsAreEnglish(t *testing.T) {
+	h, f := fixture(t)
+	for _, test := range []struct {
+		method, path, body string
+		err                error
+	}{
+		{"GET", "/api/v1/exams/" + examID, "", trainer.ErrNotFound},
+		{"GET", "/api/v1/exams/" + examID, "", trainer.ErrConflict},
+		{"GET", "/api/v1/topics", "", app.ErrUnauthenticated},
+		{"POST", "/api/v1/auth/email/code", `{"email":""}`, nil},
+		{"PUT", "/api/v1/exams/" + examID + "/answers/" + attemptID, `{}`, nil},
+	} {
+		f.err = test.err
+		w := serve(h, request(f, test.method, test.path, test.body))
+		for _, r := range w.Body.String() {
+			if r >= 'А' && r <= 'я' || r == 'і' || r == 'ї' || r == 'є' || r == 'І' || r == 'Ї' || r == 'Є' {
+				t.Fatal("API error contains Ukrainian UI copy")
+			}
+		}
+	}
+}
+
+func TestRouterRecoveryHidesPanicAndKeepsRequestContext(t *testing.T) {
+	h, f := fixture(t)
+	f.panicValue = "private panic detail"
+	w := serve(h, request(f, "GET", "/api/v1/session", ""))
+	if w.Code != 500 || f.reports != 1 || object(t, w)["message"] != "Request failed. Please try again." {
+		t.Fatalf("unsafe panic response: status=%d reports=%d body=%s", w.Code, f.reports, w.Body.String())
+	}
+	if strings.Contains(f.reportedError.Error(), "private") || w.Header().Get("Cache-Control") != "private, no-store" {
+		t.Fatal("panic detail escaped or private response became cacheable")
+	}
+}
+
+type failingImageBody struct{ closed bool }
+
+func (*failingImageBody) Read([]byte) (int, error) {
+	return 0, errors.New("private image stream failure")
+}
+func (b *failingImageBody) Close() error { b.closed = true; return nil }
+
+func TestRouterPreservesImageAbortAndClosesStream(t *testing.T) {
+	h, f := fixture(t)
+	body := &failingImageBody{}
+	f.imageBody = body
+	defer func() {
+		if recovered := recover(); recovered != http.ErrAbortHandler {
+			t.Fatalf("router swallowed image abort: %v", recovered)
+		}
+		if !body.closed || f.reports != 1 {
+			t.Fatalf("image stream cleanup/reporting: closed=%t reports=%d", body.closed, f.reports)
+		}
+	}()
+	serve(h, request(f, "GET", "/api/v1/images/"+bankID, ""))
 }

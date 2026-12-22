@@ -1,7 +1,7 @@
 # HTTP transport boundary
 
-`internal/httpapi.New(origin, services)` constructs the public router using the
-standard library's `net/http`. It consumes narrow session, exam, practice and auth
+`internal/httpapi.New(origin, services)` constructs the public router using
+Gin routing and middleware over `net/http`. It consumes narrow session, exam, practice and auth
 interfaces satisfied by `app.Service`. Runtime #17 supplies those consumers, the
 exact app origin and an error-reporting callback; transport chooses no logging
 framework and starts no server, database pool or sweep worker.
@@ -23,7 +23,7 @@ trusted origin. No CORS permission is added.
 
 JSON writes require `application/json`, one flat object, known unique fields and
 at most 16 KiB. UUIDs, required boolean values, answer-position bounds and code
-shape are validated with localized hints. Opaque UUID inputs are normalized to
+shape are validated with English validation hints. Opaque UUID inputs are normalized to
 canonical lowercase before application calls. App/trainer still own membership,
 ownership, replay, effective expiry, question-specific choices and all writes.
 The request context is passed unchanged to every use case and error reporter.
@@ -46,6 +46,11 @@ conflicts include the current safe exam summary. Exact answer replays keep the
 same 200 feedback/summary shape; practice replays use 200 instead of new-answer
 201. Limits include Retry-After. Unexpected failures return a generic message and
 are reported once via the injected callback; error text and codes are not echoed.
+Backend messages and validation hints are English diagnostics. The frontend maps
+status, endpoint, field names and exam state to Ukrainian UI text; it never
+renders API wording directly. Unexpected failures use a safe local fallback.
+The response shape remains unchanged.
+
 Private responses use `Cache-Control: private, no-store` and `nosniff`.
 
 ## Object storage adapter

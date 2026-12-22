@@ -33,7 +33,7 @@ export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnsw
         }
         catch { /* Reject malformed origins. */ }
         if (request.method !== 'GET' && requestOrigin !== url.origin)
-            return json({ message: 'Недозволене джерело запиту.' }, 403);
+            return json({ message: 'Untrusted request origin.' }, 403);
         if (path.startsWith('/dev-images/') && request.method === 'GET')
             return new Response(diagram(path.split('/').pop()!.replace('.svg', '')), { headers: { 'Content-Type': 'image/svg+xml' } });
         let ownerId = request.headers.get('cookie')?.match(/(?:^|;\s*)pdr_dev_guest=([^;]+)/)?.[1];
@@ -65,45 +65,45 @@ export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnsw
         const match = path.match(/^\/exams\/([^/]+)(?:\/(review|abandon|answers)(?:\/([^/]+))?)?$/);
         const exam = owner?.exams.find(e => e.id === match?.[1]);
         if (!exam || !match)
-            return json({ message: 'Іспит недоступний. Поверніться на головну та почніть новий.' }, 404);
+            return json({ message: 'Exam not found or inaccessible.' }, 404);
         refresh(exam);
         if (request.method === 'GET' && !match[2])
             return json(exam);
         if (request.method === 'GET' && match[2] === 'review') {
             if (exam.state === 'active')
-                return json({ message: 'Спершу завершіть іспит.' }, 409);
+                return json({ message: 'Finish the active exam first.' }, 409);
             return json({ exam_id: exam.id, items: exam.slots.filter(s => s.feedback && (!s.feedback.correct || s.feedback.unsure)).map(({ position, question, feedback }) => ({ position, question, feedback })) });
         }
         if (request.method === 'POST' && match[2] === 'abandon') {
             if (exam.state === 'active')
                 finish(exam, 'abandoned');
             else if (exam.state !== 'abandoned')
-                return json({ message: 'Іспит уже завершено.', exam: summary(exam) }, 409);
+                return json({ message: 'Exam already ended.', exam: summary(exam) }, 409);
             return json(exam);
         }
         if (request.method === 'PUT' && match[2] === 'answers') {
             const slot = exam.slots.find(s => s.attempt_id === match[3]);
             if (!slot)
-                return json({ message: 'Запитання недоступне.' }, 404);
+                return json({ message: 'Question not found.' }, 404);
             let body;
             try {
                 body = await request.json();
             }
             catch {
-                return json({ message: 'Некоректна відповідь.' }, 400);
+                return json({ message: 'Invalid answer.' }, 400);
             }
             if (!body || typeof body.unsure !== 'boolean' || !slot.question.options.some(o => o.position === body.answer_position))
-                return json({ message: 'Оберіть одну відповідь.', fields: { answer_position: 'Некоректна відповідь.' } }, 400);
+                return json({ message: 'Select one answer.', fields: { answer_position: 'Invalid answer.' } }, 400);
             if (slot.feedback) {
                 if (slot.feedback.answer_position !== body.answer_position || slot.feedback.unsure !== body.unsure)
-                    return json({ message: 'Відповідь уже збережено.', exam: summary(exam) }, 409);
+                    return json({ message: 'Answer already saved.', exam: summary(exam) }, 409);
                 return json({ feedback: slot.feedback, exam: summary(exam) });
             }
             if (exam.state !== 'active')
-                return json({ message: 'Іспит уже завершено.', exam: summary(exam) }, 409);
+                return json({ message: 'Exam already ended.', exam: summary(exam) }, 409);
             if (failAnswerOnce) {
                 failAnswerOnce = false;
-                return json({ message: 'Не вдалося зберегти відповідь. Спробуйте ще раз.' }, 503);
+                return json({ message: 'Answer storage temporarily unavailable.' }, 503);
             }
             const correct = body.answer_position === correctPosition(slot.position);
             slot.feedback = { ...body, correct_answer_position: correctPosition(slot.position), correct, submitted_at: stamp() };
@@ -119,7 +119,7 @@ export function createMockApi({ now = Date.now, durationSeconds = 1200, failAnsw
                 finish(exam, 'complete');
             return json({ feedback: slot.feedback, exam: summary(exam) });
         }
-        return json({ message: 'Маршрут недоступний.' }, 404);
+        return json({ message: 'Route not found.' }, 404);
     };
 }
 export function mockPlugin(): Plugin {
@@ -154,7 +154,7 @@ export function mockPlugin(): Plugin {
                     const origin = `http://127.0.0.1:${server.config.server.port}`;
                     if (req.headers.host !== new URL(origin).host) {
                         res.statusCode = 403;
-                        res.end(JSON.stringify({ message: 'Недозволений хост.' }));
+                        res.end(JSON.stringify({ message: 'Untrusted host.' }));
                         return;
                     }
                     const headers = new Headers();
@@ -168,7 +168,7 @@ export function mockPlugin(): Plugin {
                 }
                 catch {
                     res.statusCode = 500;
-                    res.end(JSON.stringify({ message: 'Помилка локального сервера.' }));
+                    res.end(JSON.stringify({ message: 'Local server failure.' }));
                 }
             });
         } };

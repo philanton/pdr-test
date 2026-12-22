@@ -21,7 +21,7 @@ func (h *handler) issue(w http.ResponseWriter, r *http.Request, intent auth.Inte
 		return
 	}
 	if strings.TrimSpace(input.Email) == "" || len(input.Email) > 320 {
-		writeError(w, 400, "Вкажіть електронну адресу.", map[string]string{"email": "Введіть адресу без імені одержувача."})
+		writeError(w, 400, "Supply an email address.", map[string]string{"email": "Enter an email address without a display name."})
 		return
 	}
 	binding := cookieValue(r, browserCookie)
@@ -38,7 +38,7 @@ func (h *handler) issue(w http.ResponseWriter, r *http.Request, intent auth.Inte
 	}
 	if err != nil {
 		if errors.Is(err, auth.ErrInvalid) {
-			writeError(w, 400, "Перевірте електронну адресу.", map[string]string{"email": "Введіть коректну адресу без імені одержувача."})
+			writeError(w, 400, "Check the email address.", map[string]string{"email": "Enter a valid email address without a display name."})
 			return
 		}
 		h.fail(w, r, err)
@@ -68,16 +68,16 @@ func verification(w http.ResponseWriter, r *http.Request) (auth.CompleteEmailCom
 	}
 	id, err := uuid(input.ChallengeID)
 	if err != nil {
-		writeError(w, 400, "Перевірте запит на код.", map[string]string{"challenge_id": "Отримайте новий код."})
+		writeError(w, 400, "Check the code challenge.", map[string]string{"challenge_id": "Request a new code."})
 		return auth.CompleteEmailCommand{}, false
 	}
 	if len(input.Code) != 6 || strings.IndexFunc(input.Code, func(r rune) bool { return r < '0' || r > '9' }) != -1 {
-		writeError(w, 400, "Введіть шість цифр із листа.", map[string]string{"code": "Код має містити шість цифр, включно з початковими нулями."})
+		writeError(w, 400, "Enter the six digits from your email.", map[string]string{"code": "Supply six digits, including leading zeroes."})
 		return auth.CompleteEmailCommand{}, false
 	}
 	binding := cookieValue(r, browserCookie)
 	if !validBinding(binding) {
-		writeError(w, 400, "Отримайте код у цьому браузері.", nil)
+		writeError(w, 400, "Request the code in this browser.", nil)
 		return auth.CompleteEmailCommand{}, false
 	}
 	return auth.CompleteEmailCommand{ChallengeID: id, Code: input.Code, BrowserBinding: binding, SessionCredential: credential(r)}, true

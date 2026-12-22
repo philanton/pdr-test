@@ -57,12 +57,12 @@ func (h *handler) answerPractice(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := uuid(input.ID)
 	if err != nil {
-		writeError(w, 400, "Перевірте ідентифікатор відповіді.", map[string]string{"id": "Потрібен новий UUID для нової відповіді."})
+		writeError(w, 400, "Check the submission ID.", map[string]string{"id": "Supply a new UUID for a new submission."})
 		return
 	}
 	questionID, err := uuid(input.QuestionID)
 	if err != nil {
-		writeError(w, 400, "Перевірте ідентифікатор запитання.", map[string]string{"question_id": "Потрібен UUID запитання."})
+		writeError(w, 400, "Check the question ID.", map[string]string{"question_id": "Supply the question UUID."})
 		return
 	}
 	if !validAnswer(w, input.AnswerPosition, input.Unsure) {

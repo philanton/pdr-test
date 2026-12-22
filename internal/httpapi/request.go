@@ -60,12 +60,12 @@ func clearCookie(w http.ResponseWriter, name string) {
 
 func readJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	if r.Body == nil {
-		writeError(w, 400, "Надішліть об’єкт JSON.", nil)
+		writeError(w, 400, "Supply a JSON object.", nil)
 		return false
 	}
 	contentType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || contentType != "application/json" {
-		writeError(w, 400, "Надішліть об’єкт JSON з Content-Type: application/json.", nil)
+		writeError(w, 400, "Supply a JSON object with Content-Type: application/json.", nil)
 		return false
 	}
 	decoder := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxBodyBytes))
@@ -73,45 +73,45 @@ func readJSON(w http.ResponseWriter, r *http.Request, target any) bool {
 	// unknown keys. All v1 write payloads are flat objects with scalar values.
 	first, err := decoder.Token()
 	if err != nil || first != json.Delim('{') {
-		writeError(w, 400, "Надішліть коректний об’єкт JSON.", nil)
+		writeError(w, 400, "Supply a valid JSON object.", nil)
 		return false
 	}
 	fields := map[string]json.RawMessage{}
 	for decoder.More() {
 		key, err := decoder.Token()
 		if err != nil {
-			writeError(w, 400, "Надішліть коректний об’єкт JSON.", nil)
+			writeError(w, 400, "Supply a valid JSON object.", nil)
 			return false
 		}
 		name, ok := key.(string)
 		if !ok {
-			writeError(w, 400, "Надішліть коректний об’єкт JSON.", nil)
+			writeError(w, 400, "Supply a valid JSON object.", nil)
 			return false
 		}
 		if _, exists := fields[name]; exists {
-			writeError(w, 400, "Не повторюйте поля JSON.", map[string]string{name: "Надішліть поле лише один раз."})
+			writeError(w, 400, "Do not repeat JSON fields.", map[string]string{name: "Supply the field only once."})
 			return false
 		}
 		var value json.RawMessage
 		if err := decoder.Decode(&value); err != nil {
-			writeError(w, 400, "Надішліть коректний об’єкт JSON.", nil)
+			writeError(w, 400, "Supply a valid JSON object.", nil)
 			return false
 		}
 		fields[name] = value
 	}
 	if _, err := decoder.Token(); err != nil {
-		writeError(w, 400, "Надішліть коректний об’єкт JSON.", nil)
+		writeError(w, 400, "Supply a valid JSON object.", nil)
 		return false
 	}
 	if err := decoder.Decode(new(any)); err != io.EOF {
-		writeError(w, 400, "Надішліть лише один об’єкт JSON.", nil)
+		writeError(w, 400, "Supply only one JSON object.", nil)
 		return false
 	}
 	data, _ := json.Marshal(fields)
 	strict := json.NewDecoder(strings.NewReader(string(data)))
 	strict.DisallowUnknownFields()
 	if err := strict.Decode(target); err != nil {
-		writeError(w, 400, "Перевірте назви полів і типи значень JSON.", nil)
+		writeError(w, 400, "Check JSON field names and value types.", nil)
 		return false
 	}
 	return true
@@ -123,7 +123,7 @@ func emptyBody(w http.ResponseWriter, r *http.Request) bool {
 	}
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, maxBodyBytes))
 	if err != nil || len(strings.TrimSpace(string(data))) != 0 {
-		writeError(w, 400, "Цей запит не потребує тіла.", nil)
+		writeError(w, 400, "This request requires an empty body.", nil)
 		return false
 	}
 	return true
@@ -142,7 +142,7 @@ func uuid(value string) (string, error) {
 func pathID(w http.ResponseWriter, r *http.Request, name string) (string, bool) {
 	id, err := uuid(r.PathValue(name))
 	if err != nil {
-		writeError(w, 400, "Перевірте ідентифікатор.", map[string]string{name: "Потрібен UUID."})
+		writeError(w, 400, "Check the identifier.", map[string]string{name: "Supply a UUID."})
 		return "", false
 	}
 	return id, true
@@ -151,13 +151,13 @@ func pathID(w http.ResponseWriter, r *http.Request, name string) (string, bool) 
 func validAnswer(w http.ResponseWriter, position *int, unsure *bool) bool {
 	fields := map[string]string{}
 	if position == nil || *position < 1 || *position > 5 {
-		fields["answer_position"] = "Оберіть номер варіанта відповіді від 1 до 5."
+		fields["answer_position"] = "Select an answer position from 1 to 5."
 	}
 	if unsure == nil {
-		fields["unsure"] = "Надішліть true або false."
+		fields["unsure"] = "Supply true or false."
 	}
 	if len(fields) != 0 {
-		writeError(w, 400, "Перевірте відповідь.", fields)
+		writeError(w, 400, "Check the answer.", fields)
 		return false
 	}
 	return true

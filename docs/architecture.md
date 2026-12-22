@@ -16,7 +16,7 @@ supplying a single transaction-bound store. Auth and trainer keep their own narr
 consumer interfaces. PostgreSQL owns transaction lifecycle; simple immutable
 question reads do not open an explicit transaction.
 
-The [HTTP transport](http-service.md) uses standard `net/http` and explicit safe
+The [HTTP transport](http-service.md) uses Gin routing and middleware over `net/http` and explicit safe
 DTOs. Image reads use `/api/v1/images/{image_id}` with an immutable ID per version.
 Trainer permits current-bank assets and historical assets referenced by exams
 owned by the credential-proven guest/account; PostgreSQL supplies those metadata

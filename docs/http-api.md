@@ -16,7 +16,7 @@
 | `LatestResult` | One of `correct`, `correct_unsure`, `wrong_unsure`, `wrong`, `unanswered`. This never contains an answer choice. |
 | `Identity` | `provider` (`email` or `google`), `display_email` (nullable). Never return provider subjects, credential material or token data. |
 | `Session` | `kind` (`signed_out`, `guest`, `account`), `active_exam_id`, `last_ended_exam_id` (each nullable); IDs belong only to the current owner. |
-| `Error` | `{"message":"…","fields":{"field_name":"…"}}` for input errors. `fields` may be omitted; use actionable, localized hints. Do not require a universal public error code in v1. |
+| `Error` | `{"message":"…","fields":{"field_name":"…"}}` for input errors. `fields` may be omitted; use actionable English validation hints. Do not require a universal public error code in v1. |
 
 The browser sends no owner, result, question list or end time. Answers accept position within the stored question; reject positions outside that question. Do not expose a correct choice, correctness flag, or solution in unsubmitted slots, topic details, or grid responses. Codes and API examples are illustrative, not production secrets.
 
@@ -81,3 +81,8 @@ credential grants no historical access. Unknown or inaccessible images return
 and no shared authorization cache. The AWS SDK v2 S3-compatible adapter reads only
 catalog-selected keys; callers cannot select a bucket, key or provider URL. There
 is no public operator-import endpoint in v1.
+
+API error `message` and `fields` values are English diagnostics, not UI copy. The
+frontend maps HTTP status, endpoint, field names and the existing `exam` summary
+to Ukrainian text, with a safe generic fallback. English wording is not a stable
+discriminator. No new error code or response discriminator is introduced.

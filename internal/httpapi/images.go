@@ -15,7 +15,7 @@ func (h *handler) image(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if h.services.Images == nil {
-		writeError(w, 503, "Зображення тимчасово недоступне.", nil)
+		writeError(w, 503, "Image temporarily unavailable.", nil)
 		return
 	}
 	image, err := h.services.Images.OpenImage(r.Context(), credential(r), id)

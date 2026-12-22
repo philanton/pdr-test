@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"strings"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/philanton/pdr-test/internal/app"
 	"github.com/philanton/pdr-test/internal/auth"
 	"github.com/philanton/pdr-test/internal/trainer"
@@ -70,47 +70,63 @@ func New(origin string, services Services) (http.Handler, error) {
 		return nil, fmt.Errorf("HTTP services: supply session, exam, practice, auth, image and error reporting consumers")
 	}
 	h := &handler{services: services, origin: origin, now: time.Now}
-	mux := http.NewServeMux()
-	mux.HandleFunc("GET /api/v1/images/{image_id}", h.image)
-	mux.HandleFunc("GET /api/v1/session", h.getSession)
-	mux.HandleFunc("POST /api/v1/exams", h.startExam)
-	mux.HandleFunc("GET /api/v1/exams/{exam_id}", h.getExam)
-	mux.HandleFunc("PUT /api/v1/exams/{exam_id}/answers/{attempt_id}", h.answerExam)
-	mux.HandleFunc("POST /api/v1/exams/{exam_id}/abandon", h.abandonExam)
-	mux.HandleFunc("GET /api/v1/exams/{exam_id}/review", h.reviewExam)
-	mux.HandleFunc("GET /api/v1/topics", h.topics)
-	mux.HandleFunc("GET /api/v1/topics/{topic_id}/questions", h.topicQuestions)
-	mux.HandleFunc("GET /api/v1/topics/{topic_id}/questions/{question_id}", h.topicQuestion)
-	mux.HandleFunc("POST /api/v1/practice/answers", h.answerPractice)
-	mux.HandleFunc("POST /api/v1/auth/email/code", h.issueSignIn)
-	mux.HandleFunc("POST /api/v1/auth/email/verify", h.verifySignIn)
-	mux.HandleFunc("GET /api/v1/me/identities", h.identities)
-	mux.HandleFunc("POST /api/v1/me/identities/email/code", h.issueLink)
-	mux.HandleFunc("POST /api/v1/me/identities/email/verify", h.verifyLink)
-	mux.HandleFunc("POST /api/v1/auth/logout", h.logout)
-	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
-		var allowed []string
-		for _, method := range []string{http.MethodGet, http.MethodHead, http.MethodPost, http.MethodPut} {
-			probe := r.Clone(r.Context())
-			probe.Method = method
-			if _, pattern := mux.Handler(probe); pattern != "" && pattern != "/" {
-				allowed = append(allowed, method)
+	router := gin.New()
+	router.HandleMethodNotAllowed = true
+	router.RedirectTrailingSlash = false
+	router.RedirectFixedPath = false
+	_ = router.SetTrustedProxies(nil)
+	router.Use(func(c *gin.Context) {
+		c.Header("Cache-Control", "private, no-store")
+		c.Header("X-Content-Type-Options", "nosniff")
+		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && !h.sameOrigin(c.Request) {
+			writeError(c.Writer, 403, "Request must originate from the configured app origin.", nil)
+			c.Abort()
+			return
+		}
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				if recovered == http.ErrAbortHandler {
+					panic(recovered)
+				}
+				h.services.ReportError(c.Request.Context(), fmt.Errorf("HTTP handler panic"))
+				if !c.Writer.Written() {
+					writeError(c.Writer, 500, "Request failed. Please try again.", nil)
+				}
+				c.Abort()
 			}
-		}
-		if len(allowed) > 0 {
-			w.Header().Set("Allow", strings.Join(allowed, ", "))
-			writeError(w, 405, "Цей метод запиту не підтримується.", nil)
-			return
-		}
-		writeError(w, http.StatusNotFound, "Не знайдено.", nil)
+		}()
+		c.Next()
 	})
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Cache-Control", "private, no-store")
-		w.Header().Set("X-Content-Type-Options", "nosniff")
-		if r.Method != http.MethodGet && r.Method != http.MethodHead && !h.sameOrigin(r) {
-			writeError(w, http.StatusForbidden, "Запит має надходити з цього застосунку.", nil)
-			return
+	router.NoRoute(func(c *gin.Context) { writeError(c.Writer, 404, "Not found.", nil) })
+	router.NoMethod(func(c *gin.Context) { writeError(c.Writer, 405, "Request method is not supported.", nil) })
+	bind := func(method, path string, fn http.HandlerFunc) {
+		route := func(c *gin.Context) {
+			for _, param := range c.Params {
+				c.Request.SetPathValue(param.Key, param.Value)
+			}
+			fn(c.Writer, c.Request)
 		}
-		mux.ServeHTTP(w, r)
-	}), nil
+		router.Handle(method, path, route)
+		if method == http.MethodGet {
+			router.HEAD(path, route)
+		}
+	}
+	bind("GET", "/api/v1/images/:image_id", h.image)
+	bind("GET", "/api/v1/session", h.getSession)
+	bind("POST", "/api/v1/exams", h.startExam)
+	bind("GET", "/api/v1/exams/:exam_id", h.getExam)
+	bind("PUT", "/api/v1/exams/:exam_id/answers/:attempt_id", h.answerExam)
+	bind("POST", "/api/v1/exams/:exam_id/abandon", h.abandonExam)
+	bind("GET", "/api/v1/exams/:exam_id/review", h.reviewExam)
+	bind("GET", "/api/v1/topics", h.topics)
+	bind("GET", "/api/v1/topics/:topic_id/questions", h.topicQuestions)
+	bind("GET", "/api/v1/topics/:topic_id/questions/:question_id", h.topicQuestion)
+	bind("POST", "/api/v1/practice/answers", h.answerPractice)
+	bind("POST", "/api/v1/auth/email/code", h.issueSignIn)
+	bind("POST", "/api/v1/auth/email/verify", h.verifySignIn)
+	bind("GET", "/api/v1/me/identities", h.identities)
+	bind("POST", "/api/v1/me/identities/email/code", h.issueLink)
+	bind("POST", "/api/v1/me/identities/email/verify", h.verifyLink)
+	bind("POST", "/api/v1/auth/logout", h.logout)
+	return router, nil
 }

@@ -34,19 +34,19 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.As(err, &conflict):
 		summary := examSummary(conflict.Exam)
-		writeJSON(w, 409, errorDTO{Message: "Стан іспиту змінився. Оновіть результат.", Exam: &summary})
+		writeJSON(w, 409, errorDTO{Message: "Exam state changed. Refresh the result.", Exam: &summary})
 	case errors.Is(err, app.ErrUnauthenticated):
-		writeError(w, 401, "Увійдіть в обліковий запис.", nil)
+		writeError(w, 401, "An account session is required.", nil)
 	case errors.Is(err, trainer.ErrNotFound), errors.Is(err, app.ErrObjectNotFound):
-		writeError(w, 404, "Не знайдено.", nil)
+		writeError(w, 404, "Not found.", nil)
 	case errors.Is(err, app.ErrActiveGuestExam):
-		writeError(w, 409, "Спершу завершіть гостьовий іспит.", nil)
+		writeError(w, 409, "Finish the guest exam before signing in.", nil)
 	case errors.Is(err, trainer.ErrConflict):
-		writeError(w, 409, "Збережену відповідь або завершений стан не можна змінити.", nil)
+		writeError(w, 409, "A saved answer or terminal state cannot be changed.", nil)
 	case errors.Is(err, trainer.ErrInvalid), errors.Is(err, auth.ErrInvalid):
-		writeError(w, 400, "Перевірте введені дані та оберіть доступний варіант відповіді.", nil)
+		writeError(w, 400, "Check the input and select an available answer option.", nil)
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
-		writeError(w, 503, "Сервіс тимчасово недоступний. Спробуйте ще раз.", nil)
+		writeError(w, 503, "Service temporarily unavailable. Try again.", nil)
 	default:
 		status := http.StatusInternalServerError
 		var temporary interface{ Temporary() bool }
@@ -54,7 +54,7 @@ func (h *handler) fail(w http.ResponseWriter, r *http.Request, err error) {
 			status = http.StatusServiceUnavailable
 		}
 		h.services.ReportError(r.Context(), err)
-		writeError(w, status, "Не вдалося виконати запит. Спробуйте ще раз.", nil)
+		writeError(w, status, "Request failed. Please try again.", nil)
 	}
 }
 
@@ -68,15 +68,15 @@ func (h *handler) decision(w http.ResponseWriter, decision auth.Decision) bool {
 			seconds = 1
 		}
 		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-		writeError(w, 429, "Забагато спроб. Спробуйте пізніше.", nil)
+		writeError(w, 429, "Too many attempts. Try again later.", nil)
 	case auth.RejectedSession:
-		writeError(w, 401, "Сесію завершено. Оновіть сторінку та увійдіть знову.", nil)
+		writeError(w, 401, "Session ended. Refresh and sign in again.", nil)
 	case auth.RejectedOriginalMethod:
-		writeError(w, 409, "Увійдіть початковим способом і додайте новий у розділі облікового запису.", nil)
+		writeError(w, 409, "Use the original sign-in method, then add the new method in Account.", nil)
 	case auth.RejectedIdentityConflict:
-		writeError(w, 409, "Не вдалося додати цей спосіб входу.", nil)
+		writeError(w, 409, "Could not add this sign-in method.", nil)
 	default:
-		writeError(w, 400, "Код недійсний або термін його дії минув. Отримайте новий код.", map[string]string{"code": "Перевірте найновіший код із листа."})
+		writeError(w, 400, "Code is invalid or expired. Request a new code.", map[string]string{"code": "Use the newest code from your email."})
 	}
 	return false
 }

@@ -61,3 +61,7 @@ PDR_MOCK_DURATION_SECONDS=30 PDR_MOCK_FAIL_ANSWER_ONCE=1 npm run dev:mock
 ```
 
 `npm run preview` serves `dist` at http://127.0.0.1:4173 with no mock API. Real-API proxy/hosting/validation, Google and the Compose/CI Playwright test remain deferred. Review the [verification report](frontend-verification.md) alongside this document for exact commands, browser evidence, and current limits.
+
+API error messages and field-hint values are English diagnostics and must never
+be rendered directly. Map existing status, endpoint, field keys and exam state
+locally to Ukrainian text; unexpected exceptions use a safe Ukrainian fallback.

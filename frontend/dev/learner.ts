@@ -60,52 +60,52 @@ export function createLearnerMock(owners: Map<string, Owner>, refresh: (e: Exam)
         const link = path.startsWith('/me/identities/email/');
         if (['/auth/email/code', '/auth/email/verify', '/me/identities/email/code', '/me/identities/email/verify'].includes(path) && request.method === 'POST') {
             if (link && owner?.kind !== 'account')
-                return json({ message: 'Увійдіть до облікового запису.' }, 401);
+                return json({ message: 'An account session is required.' }, 401);
             owner?.exams.forEach(refresh);
             if (!link && owner?.kind === 'guest' && owner.exams.some(e => e.state === 'active'))
-                return json({ message: 'Спершу завершіть іспит.' }, 409);
+                return json({ message: 'Finish the active exam first.' }, 409);
             if (!link && owner?.kind === 'account')
-                return json({ message: 'Ви вже увійшли.' }, 409);
+                return json({ message: 'Already signed in.' }, 409);
             let body;
             try {
                 body = await request.json();
             }
             catch {
-                return json({ message: 'Перевірте введені дані.' }, 400);
+                return json({ message: 'Check the input.' }, 400);
             }
             if (!body || typeof body !== 'object')
-                return json({ message: 'Перевірте введені дані.' }, 400);
+                return json({ message: 'Check the input.' }, 400);
             let binding = request.headers.get('cookie')?.match(/(?:^|;\s*)pdr_dev_flow=([^;]+)/)?.[1];
             if (path.endsWith('/code')) {
                 const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
                 if (!/^[a-z0-9.!#$%&'*+\/=?^_`{|}~-]+@(?:[a-z0-9.-]+\.test|example\.com)$/.test(email))
-                    return json({ message: 'Для локального перегляду використайте синтетичну адресу, наприклад learner@example.test.', fields: { email: 'Потрібна адреса у домені .test.' } }, 400);
+                    return json({ message: 'Local preview requires a synthetic .test email address.', fields: { email: 'Use a .test email address.' } }, 400);
                 const previous = [...challenges.values()].find(c => c.binding === binding && c.owner === (link ? owner : undefined) && !c.used);
                 if (previous && now() - previous.sent < 60000)
-                    return json({ message: 'Зачекайте хвилину перед повторним надсиланням.' }, 429);
+                    return json({ message: 'Wait one minute before resending.' }, 429);
                 if (!binding)
                     binding = randomUUID();
                 const id = randomUUID(), code = String(randomInt(1000000)).padStart(6, '0'), expires = now() + 600000;
             try { deliver({ email, code, sent_at: new Date(now()).toISOString(), expires_at: new Date(expires).toISOString() }); }
-            catch { return json({message:'Не вдалося надіслати код. Спробуйте ще раз.'},503); }
+            catch { return json({message:'Code delivery temporarily unavailable.'},503); }
             for (const c of challenges.values()) if (c.binding === binding && c.owner === (link ? owner : undefined)) c.used = true;
             challenges.set(id, { email, code, binding, owner: link ? owner : undefined, sessionToken: link ? ownerId : undefined, expires, sent: now(), failures: 0, used: false });
             return json({ challenge_id: id, resend_after_seconds: 60 }, 202, `pdr_dev_flow=${binding}; HttpOnly; SameSite=Lax; Path=/`);
             }
             const c = challenges.get(body.challenge_id);
             if (!c || c.binding !== binding || c.used || c.expires <= now() || c.owner !== (link ? owner : undefined) || (link && c.sessionToken !== ownerId))
-                return json({ message: 'Код недійсний або термін дії минув. Надішліть новий код.' }, 400);
+                return json({ message: 'Invalid or expired code. Request a new code.' }, 400);
             if (c.failures >= 5)
-                return json({ message: 'Забагато спроб. Надішліть новий код.' }, 429);
+                return json({ message: 'Too many attempts. Request a new code.' }, 429);
             if (typeof body.code !== 'string' || !/^\d{6}$/.test(body.code) || c.code !== body.code) {
                 c.failures++;
-                return json({ message: 'Неправильний код. Перевірте його й спробуйте ще раз.' }, 400);
+                return json({ message: 'Incorrect code. Try again.' }, 400);
             }
             if (link) {
                 if (accounts.has(c.email) && accounts.get(c.email) !== owner)
-                    return json({ message: 'Не вдалося додати цей спосіб входу.' }, 409);
+                    return json({ message: 'Could not link this sign-in method.' }, 409);
                 if (owner!.identities.some(i => i.provider === 'email'))
-                    return json({ message: 'Електронну пошту вже підключено.' }, 409);
+                    return json({ message: 'Email identity already linked.' }, 409);
                 c.used = true;
                 owner!.identities.push({ provider: 'email', display_email: c.email });
                 accounts.set(c.email, owner!);
@@ -134,7 +134,7 @@ export function createLearnerMock(owners: Map<string, Owner>, refresh: (e: Exam)
         if (!path.startsWith('/topics') && path !== '/practice/answers' && path !== '/me/identities')
             return undefined;
         if (owner?.kind !== 'account')
-            return json({ message: 'Увійдіть, щоб продовжити навчання.' }, 401);
+            return json({ message: 'Sign in to continue practice.' }, 401);
         if (path === '/me/identities' && request.method === 'GET')
             return json({ identities: owner.identities });
         if (path === '/topics' && request.method === 'GET')
@@ -154,21 +154,21 @@ export function createLearnerMock(owners: Map<string, Owner>, refresh: (e: Exam)
                 body = await request.json();
             }
             catch {
-                return json({ message: 'Перевірте відповідь.' }, 400);
+                return json({ message: 'Check the answer.' }, 400);
             }
             if (!body || typeof body !== 'object')
-                return json({ message: 'Перевірте відповідь.' }, 400);
+                return json({ message: 'Check the answer.' }, 400);
             const topic = catalog.find(t => t.items.some(q => q.id === body.question_id)), q = topic?.items.find(q => q.id === body.question_id);
             if (!q)
-                return json({ message: 'Запитання недоступне.' }, 404);
+                return json({ message: 'Question not found.' }, 404);
             if (typeof body.id !== 'string' || !/^[\da-f]{8}-[\da-f]{4}-[\da-f]{4}-[\da-f]{4}-[\da-f]{12}$/i.test(body.id) || typeof body.unsure !== 'boolean' || !q.options.some(o => o.position === body.answer_position))
-                return json({ message: 'Оберіть відповідь.' }, 400);
+                return json({ message: 'Select an answer.' }, 400);
             const signature = JSON.stringify([body.question_id, body.answer_position, body.unsure]);
             const saved = history.get(body.id);
             if (saved && saved.owner !== owner)
-                return json({ message: 'Відповідь недоступна.' }, 404);
+                return json({ message: 'Submission not found.' }, 404);
             if (saved && saved.body !== signature)
-                return json({ message: 'Цю відповідь уже збережено.' }, 409);
+                return json({ message: 'Submission already saved.' }, 409);
             const feedback = saved?.feedback ?? { answer_position: body.answer_position, correct_answer_position: solution(q), correct: body.answer_position === solution(q), unsure: body.unsure, submitted_at: new Date(now()).toISOString() };
             if (!saved) {
                 history.set(body.id, { owner, body: signature, feedback });
@@ -176,7 +176,7 @@ export function createLearnerMock(owners: Map<string, Owner>, refresh: (e: Exam)
             }
             return json({ id: body.id, feedback, latest_result: resultOf(owner.latest.get(q.id)), topic_progress: progress(owner, topic!.items), overall_progress: progress(owner) }, saved ? 200 : 201);
         }
-        return json({ message: 'Ресурс недоступний.' }, 404);
+        return json({ message: 'Resource not found.' }, 404);
     }
     const resolveOwner = (token: string | undefined, owner: Owner | undefined) => {
         if (owner?.kind === 'account' && token && (sessionExpiries.get(token) ?? 0) <= now()) {

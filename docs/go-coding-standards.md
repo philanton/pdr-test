@@ -124,4 +124,13 @@ Run focused tests for changed behavior, and run `go test ./...` when the reposit
 
 **Requirements:** For an approved direct dependency being added, record its purpose, where it is used, and why existing choices were insufficient in the catalog. Versions belong in `go.mod`; do not duplicate them in the catalog or invent approvals.
 
-**Deferred:** Logging, configuration, CLI, HTTP, and SQL packages or approaches; API error representation/codes; timeout durations; and database-integration policy/tooling need explicit project choices when needed. No framework is selected here. Agents must pause on any new dependency, logic or design decision, or engineering practice not covered here or by approved project design, present a recommendation and why, and ask a human. Silence is not approval. Record approved direct dependencies in the catalog; standardize approved practices in the guide and examples only when the human requests that convention.
+**Deferred:** Logging, configuration, CLI, HTTP and SQL choices beyond the approved project designs; changes to API error representation/codes; timeout durations; and new database-integration policy/tooling need explicit project choices when needed. Agents must pause on any new dependency, logic or design decision, or engineering practice not covered here or by approved project design, present a recommendation and why, and ask a human. Silence is not approval. Record approved direct dependencies in the catalog; standardize approved practices in the guide and examples only when the human requests that convention.
+
+## Approved HTTP and language boundary
+
+For PDR Test #16, Gin owns public HTTP routing and middleware (PR #30 review).
+Keep standard Go request contexts, app consumer interfaces and explicit DTOs;
+do not pass Gin contexts into app, trainer, auth or storage. Backend API errors
+and validation hints are English diagnostics. The frontend owns Ukrainian UI
+copy, maps stable response structure/status rather than English wording, and
+uses a safe local fallback for unexpected failures.
